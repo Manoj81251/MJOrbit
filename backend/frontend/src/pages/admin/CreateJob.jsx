@@ -1,10 +1,9 @@
-import { useNavigate } from 'react-router-dom';
-
 import JobManagementPanel from '../../components/JobManagementPanel';
+import { useLoading } from '../../components/LoadingProvider';
 import { getCurrentAdmin } from '../../services/authSession';
 
 export default function CreateJob() {
-  const navigate = useNavigate();
+  const { navigateWithLoading } = useLoading();
   const isSuperAdmin = getCurrentAdmin()?.role === 'super_admin';
   const dashboardRoute = isSuperAdmin ? '/super-admin/dashboard' : '/admin/dashboard';
   const profilesRoute = isSuperAdmin ? '/super-admin/candidates' : '/admin/profiles';
@@ -12,7 +11,7 @@ export default function CreateJob() {
   return (
     <div className="dashboard-shell premium-jobs-shell">
       <div className="jobs-page-topbar">
-        <button className="back-link-btn" onClick={() => navigate(dashboardRoute)} type="button">
+        <button className="back-link-btn" onClick={() => navigateWithLoading(dashboardRoute)} type="button">
           ← Back to Dashboard
         </button>
       </div>

@@ -2,6 +2,7 @@ const express = require('express');
 
 const adUpload = require('../middleware/ad-upload');
 const controller = require('../controllers/superAdmin.controller');
+const upload = require('../middleware/upload');
 const { requireAuth, requireRole } = require('../middleware/auth');
 
 const router = express.Router();
@@ -10,6 +11,16 @@ function handleAdUpload(req, res, next) {
   adUpload.single('imageFile')(req, res, (error) => {
     if (error) {
       return res.status(400).json({ error: error.message || 'Image upload failed' });
+    }
+
+    next();
+  });
+}
+
+function handleResumeUpload(req, res, next) {
+  upload.single('resume')(req, res, (error) => {
+    if (error) {
+      return res.status(400).json({ error: error.message || 'Resume upload failed' });
     }
 
     next();
@@ -29,6 +40,7 @@ router.delete('/ads/:id', controller.deleteAd);
 router.get('/jobs', controller.getJobs);
 router.get('/profiles', controller.getProfiles);
 router.get('/profiles/:id', controller.getProfileById);
+router.put('/profiles/:id/resume', handleResumeUpload, controller.updateProfileResume);
 router.patch('/profiles/:id/status', controller.updateProfileStatus);
 router.delete('/profiles/:id', controller.deleteProfile);
 router.get('/password-requests', controller.getPasswordRequests);

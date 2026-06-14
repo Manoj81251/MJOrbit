@@ -15,12 +15,18 @@ import {
   Wrench,
   X
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { getAdminProfileById, getSuperAdminProfileById } from '../../services/api';
+import {
+  getAdminProfileById,
+  getSuperAdminProfileById,
+  updateAdminProfileResume,
+  updateSuperAdminProfileResume
+} from '../../services/api';
 import { getCurrentAdmin } from '../../services/authSession';
 import { getAssetUrl, getDocumentPreviewUrl } from '../../services/runtime';
+import { useLoading } from '../../components/LoadingProvider';
 
 function DetailItem({ icon: Icon, label, value }) {
   return (
@@ -38,11 +44,17 @@ function DetailItem({ icon: Icon, label, value }) {
 
 export default function ProfileView() {
   const navigate = useNavigate();
+  const { navigateWithLoading, startManualLoading, stopManualLoading } = useLoading();
   const { id } = useParams();
   const isSuperAdmin = getCurrentAdmin()?.role === 'super_admin';
   const backRoute = isSuperAdmin ? '/super-admin/candidates' : '/admin/profiles';
   const [data, setData] = useState(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [resumeNotice, setResumeNotice] = useState({ type: '', message: '' });
+  const [checkingResume, setCheckingResume] = useState(false);
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [resumeFrameLoading, setResumeFrameLoading] = useState(false);
+  const resumeInputRef = useRef(null);
 
   useEffect(() => {
     async function loadProfile() {
@@ -52,6 +64,13 @@ export default function ProfileView() {
 
     loadProfile();
   }, [id, isSuperAdmin]);
+
+  useEffect(() => {
+    if (!previewOpen && resumeFrameLoading) {
+      setResumeFrameLoading(false);
+      stopManualLoading();
+    }
+  }, [previewOpen, resumeFrameLoading, stopManualLoading]);
 
   const resumeUrl = useMemo(
     () => getAssetUrl(data?.resume_url),
@@ -75,7 +94,87 @@ export default function ProfileView() {
       return;
     }
 
-    setPreviewOpen(true);
+    verifyAndRunResumeAction(() => {
+      setResumeFrameLoading(true);
+      startManualLoading('Loading Resume...');
+      setPreviewOpen(true);
+    });
+  };
+
+  const verifyResumeAvailability = async () => {
+    if (!resumeUrl) {
+      throw new Error('Resume file is unavailable. Please re-upload.');
+    }
+
+    const response = await fetch(resumeUrl, {
+      method: 'HEAD',
+      cache: 'no-store'
+    });
+
+    if (!response.ok) {
+      throw new Error('Resume file is unavailable. Please re-upload.');
+    }
+  };
+
+  const verifyAndRunResumeAction = async (callback) => {
+    try {
+      setCheckingResume(true);
+      setResumeNotice({ type: '', message: '' });
+      await verifyResumeAvailability();
+      await callback();
+    } catch (_error) {
+      setResumeNotice({
+        type: 'error',
+        message: 'Resume file is unavailable. Please re-upload.'
+      });
+    } finally {
+      setCheckingResume(false);
+    }
+  };
+
+  const handleDownloadResume = () => {
+    verifyAndRunResumeAction(() => {
+      window.open(resumeUrl, '_blank', 'noopener,noreferrer');
+    });
+  };
+
+  const handleTriggerResumeUpload = () => {
+    resumeInputRef.current?.click();
+  };
+
+  const handleResumeFileChange = async (event) => {
+    const file = event.target.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('resume', file);
+
+    try {
+      setUploadingResume(true);
+      setResumeNotice({ type: '', message: '' });
+      const response = isSuperAdmin
+        ? await updateSuperAdminProfileResume(id, formData)
+        : await updateAdminProfileResume(id, formData);
+
+      setData(response.data?.data || data);
+      setResumeNotice({
+        type: 'success',
+        message: 'Resume updated successfully.'
+      });
+      setPreviewOpen(false);
+      setResumeFrameLoading(false);
+    } catch (error) {
+      setResumeNotice({
+        type: 'error',
+        message: error?.response?.data?.error || 'Unable to update resume right now.'
+      });
+    } finally {
+      event.target.value = '';
+      setUploadingResume(false);
+    }
   };
 
   if (!data) {
@@ -89,7 +188,7 @@ export default function ProfileView() {
   return (
     <div className="dashboard-shell candidate-profile-shell">
       <div className="jobs-page-topbar">
-        <button className="back-link-btn" onClick={() => navigate(backRoute)} type="button">
+        <button className="back-link-btn" onClick={() => navigateWithLoading(backRoute)} type="button">
           <ArrowLeft size={16} />
           Back to Profiles
         </button>
@@ -176,6 +275,14 @@ export default function ProfileView() {
               </div>
 
               <div className="candidate-action-stack">
+                <input
+                  accept=".pdf,.doc,.docx"
+                  className="d-none"
+                  onChange={handleResumeFileChange}
+                  ref={resumeInputRef}
+                  type="file"
+                />
+
                 <a
                   className="candidate-action-link"
                   href={
@@ -194,26 +301,53 @@ export default function ProfileView() {
                   <div className="candidate-resume-actions">
                     <button
                       className="candidate-action-link"
+                      disabled={checkingResume || uploadingResume}
                       onClick={handlePreviewResume}
                       type="button"
                     >
                       <Eye size={16} />
-                      <span>Preview Resume</span>
+                      <span>{checkingResume || resumeFrameLoading ? 'Loading Resume...' : 'Preview Resume'}</span>
                     </button>
 
-                    <a
+                    <button
                       className="candidate-action-link"
-                      href={resumeUrl}
-                      rel="noreferrer"
-                      target="_blank"
+                      disabled={checkingResume || uploadingResume}
+                      onClick={handleDownloadResume}
+                      type="button"
                     >
                       <Download size={16} />
                       <span>Download Resume</span>
-                    </a>
+                    </button>
+                    <button
+                      className="candidate-action-link"
+                      disabled={uploadingResume}
+                      onClick={handleTriggerResumeUpload}
+                      type="button"
+                    >
+                      <FileText size={16} />
+                      <span>{uploadingResume ? 'Uploading Resume...' : 'Re-upload Resume'}</span>
+                    </button>
                   </div>
                 ) : (
-                  <div className="candidate-empty-note">No resume uploaded</div>
+                  <div className="candidate-empty-note">
+                    No resume uploaded.
+                    <button
+                      className="candidate-action-link mt-3"
+                      disabled={uploadingResume}
+                      onClick={handleTriggerResumeUpload}
+                      type="button"
+                    >
+                      <FileText size={16} />
+                      <span>{uploadingResume ? 'Uploading Resume...' : 'Upload Resume'}</span>
+                    </button>
+                  </div>
                 )}
+
+                {resumeNotice.message ? (
+                  <div className={`inline-toast ${resumeNotice.type === 'error' ? 'error' : 'success'}`}>
+                    {resumeNotice.message}
+                  </div>
+                ) : null}
 
                 {data.extra_file ? (
                   <a
@@ -265,7 +399,15 @@ export default function ProfileView() {
             <div className="resume-preview-body">
               {resumeUrl ? (
                 resumePreviewUrl ? (
-                  <iframe className="resume-preview-frame" src={resumePreviewUrl} title="Resume Preview" />
+                  <iframe
+                    className="resume-preview-frame"
+                    onLoad={() => {
+                      setResumeFrameLoading(false);
+                      stopManualLoading();
+                    }}
+                    src={resumePreviewUrl}
+                    title="Resume Preview"
+                  />
                 ) : isDocResume ? (
                   <div className="resume-preview-fallback">
                     <FileText size={36} />

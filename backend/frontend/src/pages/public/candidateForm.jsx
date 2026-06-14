@@ -16,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import AppFooter from '../../components/AppFooter';
+import { useLoading } from '../../components/LoadingProvider';
 import {
   getPublicJob,
   getPublicJobById,
@@ -25,6 +26,7 @@ import {
 
 export default function CandidateForm() {
   const navigate = useNavigate();
+  const { startRouteLoading } = useLoading();
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const jobId = searchParams.get('jobId');
@@ -177,6 +179,7 @@ export default function CandidateForm() {
       } else {
         await submitPublicApplicationById(job.id, formData);
       }
+      startRouteLoading('Please wait...');
       navigate(`/success?name=${encodeURIComponent(form.full_name)}`);
     } catch (error) {
       console.error('Application submit failed:', error?.response?.data || error);
@@ -418,7 +421,7 @@ export default function CandidateForm() {
 
               <div className="col-12">
                 <button className="apply-submit-btn" disabled={submitting} type="submit">
-                  {submitting ? 'Submitting Application...' : 'Submit Application'}
+                  {submitting ? 'Please wait...' : 'Submit Application'}
                 </button>
               </div>
             </form>

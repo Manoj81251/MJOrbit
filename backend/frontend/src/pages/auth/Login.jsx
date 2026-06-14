@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 
 import AppFooter from '../../components/AppFooter';
+import { useLoading } from '../../components/LoadingProvider';
 import { adminLogin, requestPassword } from '../../services/api';
 import { getCurrentAdmin, isAuthenticated } from '../../services/authSession';
 
 export default function Login() {
   const navigate = useNavigate();
+  const { startRouteLoading } = useLoading();
   const existingAdmin = getCurrentAdmin();
   const [form, setForm] = useState({ phone: '', password: '' });
   const [requestPhone, setRequestPhone] = useState('');
@@ -25,6 +27,7 @@ export default function Login() {
     try {
       const response = await adminLogin(form);
       const nextAdmin = response.data.admin;
+      startRouteLoading('Please wait...');
       navigate(nextAdmin.role === 'super_admin' ? '/super-admin/dashboard' : '/admin/dashboard');
     } catch (error) {
       alert(error?.response?.data?.error || 'Unable to login');
@@ -111,7 +114,7 @@ export default function Login() {
 
           <div className="col-12 d-grid gap-3">
             <button className="apply-submit-btn" disabled={loading} type="submit">
-              {loading ? 'Signing in...' : 'Login to Dashboard'}
+              {loading ? 'Please wait...' : 'Login to Dashboard'}
             </button>
 
             <button className="dashboard-action-btn white justify-content-center" disabled={requestLoading} onClick={handlePasswordRequest} type="button">

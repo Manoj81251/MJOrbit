@@ -1,8 +1,9 @@
 
 import { ExternalLink, Filter, Search, Trash2, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
+import { useLoading } from './LoadingProvider';
 import {
   deleteAdminProfileRecord,
   deleteSuperAdminProfile,
@@ -22,6 +23,7 @@ const statusToneMap = {
 
 export default function CandidateProfilesPanel({ showHeading = false }) {
   const [searchParams] = useSearchParams();
+  const { navigateWithLoading, runWithLoading } = useLoading();
   const isSuperAdmin = getCurrentAdmin()?.role === 'super_admin';
   const profileBaseRoute = isSuperAdmin ? '/super-admin/candidates' : '/admin/profiles';
   const [data, setData] = useState([]);
@@ -112,11 +114,13 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
   }, [searchParams]);
 
   const handleStatusChange = async (id, status) => {
-    if (isSuperAdmin) {
-      await updateSuperAdminProfileStatus(id, status);
-    } else {
-      await updateAdminProfileStatus(id, status);
-    }
+    await runWithLoading(async () => {
+      if (isSuperAdmin) {
+        await updateSuperAdminProfileStatus(id, status);
+      } else {
+        await updateAdminProfileStatus(id, status);
+      }
+    }, 'Please wait...');
     loadData(filters, page);
   };
 
@@ -125,11 +129,13 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
       return;
     }
 
-    if (isSuperAdmin) {
-      await deleteSuperAdminProfile(id);
-    } else {
-      await deleteAdminProfileRecord(id);
-    }
+    await runWithLoading(async () => {
+      if (isSuperAdmin) {
+        await deleteSuperAdminProfile(id);
+      } else {
+        await deleteAdminProfileRecord(id);
+      }
+    }, 'Please wait...');
     loadData(filters, page);
   };
 
@@ -229,9 +235,13 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
                       <div className="candidate-avatar">
                         <UserRound size={16} />
                       </div>
-                      <Link className="candidate-name-link" to={`${profileBaseRoute}/${candidate.id}`}>
+                      <button
+                        className="candidate-name-link candidate-name-button"
+                        onClick={() => navigateWithLoading(`${profileBaseRoute}/${candidate.id}`)}
+                        type="button"
+                      >
                         {candidate.full_name}
-                      </Link>
+                      </button>
                     </div>
                   </td>
                   <td>

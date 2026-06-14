@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import AppFooter from './AppFooter';
+import { useLoading } from './LoadingProvider';
 import {
   getNotifications,
   getSessionProfile,
@@ -108,6 +109,7 @@ function formatNotificationTime(value) {
 export default function Layout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { isBusy, navigateWithLoading, runWithLoading } = useLoading();
   const notificationMenuRef = useRef(null);
   const profileMenuRef = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => {
@@ -159,7 +161,7 @@ export default function Layout({ children }) {
         setProfile(response.data.admin);
       } catch (_error) {
         clearSession();
-        navigate('/login');
+        navigate('/login', { replace: true });
       }
     }
 
@@ -176,7 +178,7 @@ export default function Layout({ children }) {
 
       try {
         const [feedResponse, countResponse] = await Promise.all([
-          getNotifications({ limit: 10 }),
+          getNotifications({ limit: 10 }, { meta: { skipGlobalLoading: true } }),
           getUnreadNotificationsCount()
         ]);
 
@@ -230,12 +232,12 @@ export default function Layout({ children }) {
 
   const handleLogout = async () => {
     try {
-      await logout();
+      await runWithLoading(() => logout(), 'Please wait...');
     } catch (_error) {
       // ignore cleanup transport issues
     } finally {
       clearSession();
-      navigate('/login');
+      navigate('/login', { replace: true });
     }
   };
 
@@ -250,7 +252,16 @@ export default function Layout({ children }) {
   };
 
   const toggleSidebar = () => {
+    if (isBusy && isMobileSidebar) {
+      return;
+    }
+
     setSidebarOpen((value) => !value);
+  };
+
+  const handleNavigation = (event, to, message = 'Please wait...') => {
+    event.preventDefault();
+    navigateWithLoading(to, { message });
   };
 
   return (
@@ -289,6 +300,7 @@ export default function Layout({ children }) {
                     <li key={item.to}>
                       <Link
                         className={`sidebar-link text-decoration-none ${isActive ? 'active' : ''}`}
+                        onClick={(event) => handleNavigation(event, item.to)}
                         title={item.label}
                         to={item.to}
                       >
@@ -325,7 +337,7 @@ export default function Layout({ children }) {
               <Menu size={20} />
             </button>
 
-            <button className="header-brand-center" onClick={() => navigate(homeRoute)} type="button">
+            <button className="header-brand-center" disabled={isBusy} onClick={() => navigateWithLoading(homeRoute)} type="button">
               <div className="brand-mark small">
                 <div className="brand-mark-dot" />
               </div>
@@ -381,9 +393,10 @@ export default function Layout({ children }) {
                           <button
                             className={`notification-dropdown-item ${item.is_read ? 'is-read' : 'is-unread'}`}
                             key={item.id}
+                            disabled={isBusy}
                             onClick={() => {
                               setNotificationsOpen(false);
-                              navigate('/notifications');
+                              navigateWithLoading('/notifications');
                             }}
                             type="button"
                           >
@@ -411,7 +424,7 @@ export default function Layout({ children }) {
                   </div>
 
                   <div className="notifications-dropdown-foot">
-                    <button className="ghost-btn" onClick={() => navigate('/notifications')} type="button">
+                    <button className="ghost-btn" disabled={isBusy} onClick={() => navigateWithLoading('/notifications')} type="button">
                       <Bell size={15} />
                       <span>View all</span>
                     </button>
@@ -438,11 +451,11 @@ export default function Layout({ children }) {
 
               {profileMenuOpen ? (
                 <div className="header-profile-menu">
-                  <button className="header-profile-menu-item" onClick={() => navigate(profileRoute)} type="button">
+                  <button className="header-profile-menu-item" disabled={isBusy} onClick={() => navigateWithLoading(profileRoute)} type="button">
                     <UserRoundCog size={16} />
                     <span>Profile</span>
                   </button>
-                  <button className="header-profile-menu-item" onClick={() => navigate(settingsRoute)} type="button">
+                  <button className="header-profile-menu-item" disabled={isBusy} onClick={() => navigateWithLoading(settingsRoute)} type="button">
                     <Settings size={16} />
                     <span>Settings</span>
                   </button>

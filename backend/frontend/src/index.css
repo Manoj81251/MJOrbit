@@ -26,6 +26,54 @@ button {
   min-width: 0;
 }
 
+.global-loading-overlay {
+  align-items: center;
+  background: rgba(244, 248, 255, 0.72);
+  backdrop-filter: blur(3px);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  position: fixed;
+  z-index: 2000;
+}
+
+.global-loading-card {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(160, 181, 214, 0.45);
+  border-radius: 20px;
+  box-shadow: 0 20px 50px rgba(30, 64, 175, 0.12);
+  display: inline-flex;
+  gap: 14px;
+  min-width: 240px;
+  padding: 16px 22px;
+}
+
+.global-loading-spinner {
+  animation: global-loading-spin 0.9s linear infinite;
+  border: 3px solid rgba(37, 99, 235, 0.16);
+  border-radius: 50%;
+  border-top-color: #2563eb;
+  height: 20px;
+  width: 20px;
+}
+
+.global-loading-copy {
+  color: #1e3a5f;
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+@keyframes global-loading-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .sidebar {
   background:
     radial-gradient(circle at bottom, rgba(37, 99, 235, 0.18), transparent 26%),
@@ -1113,6 +1161,13 @@ button {
 .candidate-name-link {
   color: #2563eb;
   font-weight: 500;
+}
+
+.candidate-name-button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: left;
 }
 
 .status-pill {

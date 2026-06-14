@@ -10,8 +10,8 @@ import {
   Users
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
+import { useLoading } from './LoadingProvider';
 import { createJob, createJobRole, deleteJob, getAdminJobs, getJobRoles, updateJob } from '../services/api';
 import { getPublicAppUrl } from '../services/runtime';
 
@@ -28,7 +28,7 @@ const initialForm = {
 };
 
 export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
-  const navigate = useNavigate();
+  const { navigateWithLoading, runWithLoading } = useLoading();
   const [jobs, setJobs] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(initialForm);
@@ -118,9 +118,10 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
     };
 
     try {
-      const response = editingId
-        ? await updateJob(editingId, payload)
-        : await createJob(payload);
+      const response = await runWithLoading(
+        () => (editingId ? updateJob(editingId, payload) : createJob(payload)),
+        'Please wait...'
+      );
 
       console.debug(editingId ? 'Updated job response:' : 'Created job response:', response?.data);
       setNotice(editingId ? 'Job updated successfully.' : 'Job created successfully.');
@@ -163,7 +164,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
     setNotice('');
 
     try {
-      const response = await createJobRole({ roleName: newRoleName });
+      const response = await runWithLoading(() => createJobRole({ roleName: newRoleName }), 'Please wait...');
       const savedRole = response.data;
       await loadRoles();
       setForm((current) => ({
@@ -186,7 +187,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
       return;
     }
 
-    await deleteJob(id);
+    await runWithLoading(() => deleteJob(id), 'Please wait...');
     setNotice('Job deleted successfully.');
     await loadJobs();
     await onJobsChanged?.();
@@ -409,7 +410,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
               </button>
               <button className="dashboard-action-btn primary dashboard-action-btn-lg" disabled={saving} type="submit">
                 <Plus size={18} />
-                <span>{saving ? 'Saving Job...' : editingId ? 'Update Job' : 'Create Job'}</span>
+                <span>{saving ? 'Please wait...' : editingId ? 'Update Job' : 'Create Job'}</span>
               </button>
             </div>
           </div>
@@ -484,9 +485,9 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
                         >
                           <Copy size={16} />
                         </button>
-                      <button
-                        className="table-icon-action"
-                        onClick={() => navigate(`${profilesRoute}?job_title=${encodeURIComponent(job.job_title)}`)}
+                        <button
+                          className="table-icon-action"
+                        onClick={() => navigateWithLoading(`${profilesRoute}?job_title=${encodeURIComponent(job.job_title)}`)}
                         title="View applications"
                         type="button"
                       >

@@ -11,10 +11,10 @@ import {
   Users
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import AdsShowcase from '../../components/AdsShowcase';
 import CandidateProfilesPanel from '../../components/CandidateProfilesPanel';
+import { useLoading } from '../../components/LoadingProvider';
 import {
   exportAdminProfilesCsv,
   exportAdminProfilesExcel,
@@ -24,7 +24,7 @@ import {
 import { getCurrentAdmin } from '../../services/authSession';
 
 export default function Dashboard() {
-  const navigate = useNavigate();
+  const { navigateWithLoading, runWithLoading } = useLoading();
   const currentAdmin = getCurrentAdmin();
   const isSuperAdmin = currentAdmin?.role === 'super_admin';
   const createJobRoute = '/admin/jobs/create';
@@ -85,7 +85,7 @@ export default function Dashboard() {
         helper: 'View all candidates',
         icon: Users,
         tone: 'blue',
-        onClick: () => navigate(profilesRoute)
+        onClick: () => navigateWithLoading(profilesRoute)
       },
       {
         label: 'Active Jobs',
@@ -93,7 +93,7 @@ export default function Dashboard() {
         helper: 'View all jobs',
         icon: BriefcaseBusiness,
         tone: 'green',
-        onClick: () => navigate('/admin/jobs')
+        onClick: () => navigateWithLoading('/admin/jobs')
       },
       {
         label: 'Shortlisted',
@@ -101,7 +101,7 @@ export default function Dashboard() {
         helper: 'View shortlisted',
         icon: Star,
         tone: 'amber',
-        onClick: () => navigate(`${profilesRoute}?status=Shortlisted`)
+        onClick: () => navigateWithLoading(`${profilesRoute}?status=Shortlisted`)
       },
       {
         label: 'Interview Process',
@@ -109,7 +109,7 @@ export default function Dashboard() {
         helper: 'View in process',
         icon: UserRound,
         tone: 'purple',
-        onClick: () => navigate(`${profilesRoute}?status=Interview%20Process`)
+        onClick: () => navigateWithLoading(`${profilesRoute}?status=Interview%20Process`)
       },
       {
         label: 'Help Requests',
@@ -117,10 +117,10 @@ export default function Dashboard() {
         helper: 'Open help center',
         icon: HelpCircle,
         tone: 'blue',
-        onClick: () => navigate('/help-center')
+        onClick: () => navigateWithLoading('/help-center')
       }
     ],
-    [dashboard.counts, navigate, profilesRoute]
+    [dashboard.counts, navigateWithLoading, profilesRoute]
   );
 
   return (
@@ -137,15 +137,15 @@ export default function Dashboard() {
         </div>
 
         <div className="dashboard-actions">
-          <button className="dashboard-action-btn primary" onClick={() => navigate(createJobRoute)} type="button">
+          <button className="dashboard-action-btn primary" onClick={() => navigateWithLoading(createJobRoute)} type="button">
             <Plus size={16} />
             <span>Add Job</span>
           </button>
-          <button className="dashboard-action-btn white" onClick={() => exportAdminProfilesCsv()} type="button">
+          <button className="dashboard-action-btn white" onClick={() => runWithLoading(() => exportAdminProfilesCsv(), 'Please wait...')} type="button">
             <FileText size={16} />
             <span>Export CSV</span>
           </button>
-          <button className="dashboard-action-btn white" onClick={() => exportAdminProfilesExcel()} type="button">
+          <button className="dashboard-action-btn white" onClick={() => runWithLoading(() => exportAdminProfilesExcel(), 'Please wait...')} type="button">
             <FileSpreadsheet size={16} />
             <span>Export Excel</span>
           </button>
@@ -154,7 +154,7 @@ export default function Dashboard() {
 
       {!isSuperAdmin ? <AdsShowcase ads={ads} title="Active Campaigns" /> : null}
 
-      <button className="dashboard-public-link-card" onClick={() => navigate('/jobs')} type="button">
+      <button className="dashboard-public-link-card" onClick={() => navigateWithLoading('/jobs')} type="button">
         <div className="dashboard-public-link-copy">
           <div className="dashboard-public-link-title">
             <Link2 size={18} />

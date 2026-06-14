@@ -2,12 +2,17 @@ import axios from 'axios';
 
 import { clearSession, getToken, saveSession } from './authSession';
 import { getApiRootUrl } from './runtime';
+import { beginRequestLoading, endRequestLoading } from './loadingState';
 
 const API = axios.create({
   baseURL: getApiRootUrl()
 });
 
 API.interceptors.request.use((config) => {
+  if (!config?.meta?.skipGlobalLoading) {
+    beginRequestLoading();
+  }
+
   const token = getToken();
 
   if (token) {
@@ -15,11 +20,24 @@ API.interceptors.request.use((config) => {
   }
 
   return config;
+}, (error) => {
+  endRequestLoading();
+  return Promise.reject(error);
 });
 
 API.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (!response?.config?.meta?.skipGlobalLoading) {
+      endRequestLoading();
+    }
+
+    return response;
+  },
   (error) => {
+    if (!error?.config?.meta?.skipGlobalLoading) {
+      endRequestLoading();
+    }
+
     if (error?.response?.status === 401) {
       clearSession();
     }
@@ -50,6 +68,10 @@ export const createJobRole = (payload) => API.post('/job-roles', payload);
 
 export const getAdminProfiles = (params = {}) => API.get('/admin/profiles', { params });
 export const getAdminProfileById = (id) => API.get(`/admin/profiles/${id}`);
+export const updateAdminProfileResume = (id, formData) =>
+  API.put(`/admin/profiles/${id}/resume`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  });
 export const updateAdminProfileStatus = (id, status) =>
   API.patch(`/admin/profiles/${id}/status`, { status });
 export const deleteAdminProfileRecord = (id) => API.delete(`/admin/profiles/${id}`);
@@ -87,8 +109,13 @@ export const exportAdminProfilesExcel = async (params = {}) => {
   link.remove();
   window.URL.revokeObjectURL(downloadUrl);
 };
-export const getNotifications = (params = {}) => API.get('/notifications', { params });
-export const getUnreadNotificationsCount = () => API.get('/notifications/unread-count');
+export const getNotifications = (params = {}, config = {}) => API.get('/notifications', {
+  ...config,
+  params
+});
+export const getUnreadNotificationsCount = () => API.get('/notifications/unread-count', {
+  meta: { skipGlobalLoading: true }
+});
 export const markNotificationRead = (id) => API.patch(`/notifications/${id}/read`);
 export const markAllNotificationsRead = () => API.patch('/notifications/mark-all-read');
 export const deleteNotification = (id) => API.delete(`/notifications/${id}`);
@@ -107,6 +134,10 @@ export const resetAdminPassword = (id) => API.post(`/super-admin/admins/${id}/re
 export const getSuperAdminJobs = () => API.get('/super-admin/jobs');
 export const getSuperAdminProfiles = () => API.get('/super-admin/profiles');
 export const getSuperAdminProfileById = (id) => API.get(`/super-admin/profiles/${id}`);
+export const updateSuperAdminProfileResume = (id, formData) =>
+  API.put(`/super-admin/profiles/${id}/resume`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  });
 export const updateSuperAdminProfileStatus = (id, status) =>
   API.patch(`/super-admin/profiles/${id}/status`, { status });
 export const deleteSuperAdminProfile = (id) => API.delete(`/super-admin/profiles/${id}`);

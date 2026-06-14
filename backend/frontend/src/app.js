@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import Layout from './components/Layout';
+import { LoadingProvider } from './components/LoadingProvider';
 import ProtectedRoute from './components/ProtectedRoute';
 import AllUsers from './pages/admin/AllUsers';
 import AdminProfile from './pages/admin/AdminProfile';
@@ -40,7 +41,8 @@ function RouteRedirect({ to }) {
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
+      <LoadingProvider>
+        <Routes>
         <Route element={<HomeRedirect />} path="/" />
         <Route element={<Login />} path="/login" />
         <Route element={<JobsPublic />} path="/jobs" />
@@ -353,7 +355,8 @@ function App() {
           }
           path="/super-admin/settings"
         />
-      </Routes>
+        </Routes>
+      </LoadingProvider>
     </BrowserRouter>
   );
 }

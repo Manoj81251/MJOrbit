@@ -4,8 +4,8 @@ const crypto = require('crypto');
 
 const pool = require('../config/db');
 const { NOTIFICATION_TYPES, createNotification } = require('../services/notification.service');
-const { ensureCandidateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
-const { deleteStoredFile } = require('../services/uploadedFile.service');
+const { ensureCandidateResumePreview, generateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
+const { deleteStoredFile, persistUploadedFileFromUrl } = require('../services/uploadedFile.service');
 const { generatePublicSlug } = require('../utils/auth');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
@@ -618,6 +618,92 @@ exports.deleteAdminProfile = async (req, res) => {
   } catch (error) {
     console.error('deleteAdminProfile error:', error);
     res.status(500).json({ error: 'Failed to delete profile' });
+  }
+};
+
+exports.updateAdminProfileResume = async (req, res) => {
+  try {
+    const candidateResult = await pool.query(
+      `SELECT * FROM candidates WHERE id = $1 AND admin_id = $2`,
+      [req.params.id, req.user.id]
+    );
+
+    const candidate = candidateResult.rows[0];
+
+    if (!candidate) {
+      return res.status(404).json({ error: 'Profile not found' });
+    }
+
+    const uploadedFile = req.file;
+
+    if (!uploadedFile?.filename) {
+      return res.status(400).json({ error: 'Resume file is required' });
+    }
+
+    const nextResumeUrl = `/uploads/${uploadedFile.filename}`;
+    const nextResumePath = getUploadPathFromUrl(nextResumeUrl);
+    const nextPreviewUrl = await generateResumePreview(nextResumeUrl);
+
+    await persistUploadedFileFromUrl(nextResumeUrl, {
+      originalName: uploadedFile.originalname || path.basename(nextResumeUrl),
+      mimeType: uploadedFile.mimetype || ''
+    });
+
+    if (nextPreviewUrl && nextPreviewUrl !== nextResumeUrl) {
+      await persistUploadedFileFromUrl(nextPreviewUrl, {
+        originalName: path.basename(nextPreviewUrl),
+        mimeType: 'application/pdf'
+      });
+    }
+
+    await pool.query(
+      `UPDATE candidates
+       SET resume_url = $1,
+           resume_preview_url = $2,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $3 AND admin_id = $4`,
+      [nextResumeUrl, nextPreviewUrl || '', req.params.id, req.user.id]
+    );
+
+    if (candidate.resume_url && candidate.resume_url !== nextResumeUrl) {
+      const previousResumePath = getUploadPathFromUrl(candidate.resume_url);
+      if (fs.existsSync(previousResumePath)) {
+        fs.unlinkSync(previousResumePath);
+      }
+      await deleteStoredFile(candidate.resume_url);
+    }
+
+    if (candidate.resume_preview_url && candidate.resume_preview_url !== nextPreviewUrl) {
+      removeResumePreviewFile(candidate.resume_preview_url);
+      await deleteStoredFile(candidate.resume_preview_url);
+    }
+
+    const updatedCandidateResult = await pool.query(
+      `SELECT * FROM candidates WHERE id = $1 AND admin_id = $2`,
+      [req.params.id, req.user.id]
+    );
+
+    const updatedCandidate = await ensureCandidateResumePreview(updatedCandidateResult.rows[0]);
+
+    await createNotification({
+      userId: req.user.id,
+      roleScope: 'ADMIN',
+      actorId: req.user.id,
+      title: 'Resume re-uploaded',
+      message: `Resume updated for ${updatedCandidate.full_name}.`,
+      type: NOTIFICATION_TYPES.RESUME_UPLOADED,
+      entityType: 'candidate',
+      entityId: updatedCandidate.id
+    });
+
+    res.json({
+      success: true,
+      message: 'Resume updated successfully.',
+      data: updatedCandidate
+    });
+  } catch (error) {
+    console.error('updateAdminProfileResume error:', error);
+    res.status(500).json({ error: 'Failed to update resume' });
   }
 };
 
