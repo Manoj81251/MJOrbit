@@ -30,6 +30,17 @@ function normalizeRoleForStorage(role = '') {
   return '';
 }
 
+function buildRecruiterEmail(name = '', phone = '') {
+  const normalizedName = String(name || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '.')
+    .replace(/^\.+|\.+$/g, '');
+  const normalizedPhone = String(phone || '').replace(/\D+/g, '');
+
+  return `${normalizedName || 'recruiter'}${normalizedPhone ? `.${normalizedPhone}` : ''}@profiletrackhub.com`;
+}
+
 exports.getDashboard = async (_req, res) => {
   try {
     const [totals, recentJobs, recentProfiles, adminJobCounts, adminProfileCounts, latestHelpRequests] = await Promise.all([
@@ -108,7 +119,7 @@ exports.getAdmins = async (_req, res) => {
       `SELECT
          a.id,
          a.name,
-         NULL::text AS email,
+         a.email,
          a.phone,
          a.role,
          a.status,
@@ -135,18 +146,20 @@ exports.getAdmins = async (_req, res) => {
 
 exports.createAdmin = async (req, res) => {
   try {
-    const { name, phone } = req.body;
+    const name = req.body.name?.trim() || '';
+    const phone = req.body.phone?.trim() || '';
 
-    if (!name?.trim() || !phone?.trim()) {
+    if (!name || !phone) {
       return res.status(400).json({ error: 'Admin name and phone number are required' });
     }
 
     const password = generatePassword();
+    const email = req.body.email?.trim() || buildRecruiterEmail(name, phone);
     const result = await pool.query(
-      `INSERT INTO admins (name, phone, password_hash, role, status)
-       VALUES ($1, $2, $3, 'admin', 'active')
-       RETURNING id, name, phone, role, status, bio, photo_url, created_at`,
-      [name.trim(), phone.trim(), hashPassword(password)]
+      `INSERT INTO admins (name, email, phone, password, password_hash, role, status, updated_at)
+       VALUES ($1, $2, $3, $4, $5, 'admin', 'active', CURRENT_TIMESTAMP)
+       RETURNING id, name, email, phone, role, status, bio, photo_url, created_at`,
+      [name, email, phone, password, hashPassword(password)]
     );
 
     await createNotification({
@@ -168,7 +181,7 @@ exports.createAdmin = async (req, res) => {
     console.error('superAdmin.createAdmin error:', error);
     const duplicate = error?.code === '23505';
     res.status(duplicate ? 409 : 500).json({
-      error: duplicate ? 'An admin with that phone number already exists' : 'Failed to create admin'
+      error: duplicate ? 'An admin with that phone number or email already exists' : 'Failed to create admin'
     });
   }
 };
@@ -190,7 +203,7 @@ exports.updateAdmin = async (req, res) => {
            bio = $4,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $5
-       RETURNING id, name, phone, role, status, bio, photo_url, created_at`,
+       RETURNING id, name, email, phone, role, status, bio, photo_url, created_at`,
       [
         req.body.name?.trim() || admin.name,
         req.body.phone?.trim() || admin.phone,
@@ -225,7 +238,7 @@ exports.updateAdminRole = async (req, res) => {
     }
 
     const current = await pool.query(
-      `SELECT id, name, phone, role, status, bio, photo_url, created_at
+      `SELECT id, name, email, phone, role, status, bio, photo_url, created_at
        FROM admins
        WHERE id = $1`,
       [targetId]
@@ -257,7 +270,7 @@ exports.updateAdminRole = async (req, res) => {
        SET role = $1,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $2
-       RETURNING id, name, phone, role, status, bio, photo_url, created_at`,
+       RETURNING id, name, email, phone, role, status, bio, photo_url, created_at`,
       [nextRole, targetId]
     );
 
