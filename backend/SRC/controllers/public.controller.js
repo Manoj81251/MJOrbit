@@ -1,13 +1,18 @@
 const fs = require('fs');
+const path = require('path');
 
 const pool = require('../config/db');
 const { NOTIFICATION_TYPES, createNotification } = require('../services/notification.service');
 const { ensureCandidateResumePreview, generateResumePreview } = require('../services/resumePreview.service');
+const {
+  deleteStoredFile,
+  persistUploadedFileFromUrl
+} = require('../services/uploadedFile.service');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
 const validAdPages = new Set(['recruiter_dashboard', 'public_jobs']);
 
-function cleanupUploadedApplicationFiles(files = {}, previewUrl = '') {
+async function cleanupUploadedApplicationFiles(files = {}, previewUrl = '') {
   const resumeFileName = files?.resume?.[0]?.filename;
   const extraFileName = files?.extra_file?.[0]?.filename;
 
@@ -20,6 +25,8 @@ function cleanupUploadedApplicationFiles(files = {}, previewUrl = '') {
     if (fs.existsSync(uploadPath)) {
       fs.unlinkSync(uploadPath);
     }
+
+    await deleteStoredFile(`/uploads/${fileName}`);
   }
 
   if (previewUrl) {
@@ -27,6 +34,8 @@ function cleanupUploadedApplicationFiles(files = {}, previewUrl = '') {
     if (fs.existsSync(previewPath)) {
       fs.unlinkSync(previewPath);
     }
+
+    await deleteStoredFile(previewUrl);
   }
 }
 
@@ -115,7 +124,7 @@ async function insertPublicApplication({ job, body, files }) {
 
     if (duplicateCandidate) {
       await client.query('ROLLBACK');
-      cleanupUploadedApplicationFiles(files);
+      await cleanupUploadedApplicationFiles(files);
 
       const existingCandidate = await ensureCandidateResumePreview(duplicateCandidate);
       return {
@@ -130,6 +139,28 @@ async function insertPublicApplication({ job, body, files }) {
     }
 
     resumePreviewUrl = await generateResumePreview(resume);
+
+    await persistUploadedFileFromUrl(resume, {
+      client,
+      originalName: files?.resume?.[0]?.originalname || path.basename(resume),
+      mimeType: files?.resume?.[0]?.mimetype || ''
+    });
+
+    if (extraFile) {
+      await persistUploadedFileFromUrl(extraFile, {
+        client,
+        originalName: files?.extra_file?.[0]?.originalname || path.basename(extraFile),
+        mimeType: files?.extra_file?.[0]?.mimetype || ''
+      });
+    }
+
+    if (resumePreviewUrl && resumePreviewUrl !== resume) {
+      await persistUploadedFileFromUrl(resumePreviewUrl, {
+        client,
+        originalName: path.basename(resumePreviewUrl),
+        mimeType: 'application/pdf'
+      });
+    }
 
     const result = await client.query(
       `INSERT INTO candidates (
@@ -226,7 +257,7 @@ async function insertPublicApplication({ job, body, files }) {
     };
   } catch (error) {
     await client.query('ROLLBACK');
-    cleanupUploadedApplicationFiles(files, resumePreviewUrl);
+    await cleanupUploadedApplicationFiles(files, resumePreviewUrl);
     throw error;
   } finally {
     client.release();

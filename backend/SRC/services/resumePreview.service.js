@@ -4,6 +4,11 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 
 const pool = require('../config/db');
+const {
+  hasStoredFile,
+  persistUploadedFileFromUrl,
+  restoreStoredFileToDisk
+} = require('./uploadedFile.service');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
 const execFileAsync = promisify(execFile);
@@ -34,12 +39,16 @@ function buildPreviewUrl(previewAbsolutePath) {
   return `/uploads/${path.basename(previewAbsolutePath)}`;
 }
 
-function previewFileExists(previewUrl = '') {
+async function previewFileExists(previewUrl = '') {
   if (!previewUrl) {
     return false;
   }
 
-  return fs.existsSync(getAbsoluteUploadPath(previewUrl));
+  if (fs.existsSync(getAbsoluteUploadPath(previewUrl))) {
+    return true;
+  }
+
+  return hasStoredFile(previewUrl);
 }
 
 async function convertDocumentToPreviewPdf(sourceAbsolutePath) {
@@ -90,11 +99,19 @@ async function generateResumePreview(resumeUrl) {
   const sourceAbsolutePath = getAbsoluteUploadPath(resumeUrl);
 
   if (!fs.existsSync(sourceAbsolutePath)) {
-    return '';
+    const restoredPath = await restoreStoredFileToDisk(resumeUrl);
+
+    if (!restoredPath || !fs.existsSync(restoredPath)) {
+      return '';
+    }
   }
 
   try {
     const { previewUrl } = await convertDocumentToPreviewPdf(sourceAbsolutePath);
+    await persistUploadedFileFromUrl(previewUrl, {
+      originalName: path.basename(previewUrl),
+      mimeType: 'application/pdf'
+    });
     return previewUrl;
   } catch (error) {
     console.error('generateResumePreview error:', error.message);
@@ -107,7 +124,7 @@ async function ensureCandidateResumePreview(candidate) {
     return candidate;
   }
 
-  if (candidate.resume_preview_url && previewFileExists(candidate.resume_preview_url)) {
+  if (candidate.resume_preview_url && await previewFileExists(candidate.resume_preview_url)) {
     return candidate;
   }
 

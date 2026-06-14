@@ -450,6 +450,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
                   <td>
                     <div className="dashboard-job-title-cell">
                       <div className="fw-semibold">{job.job_title}</div>
+                      {job.admin_name ? <small>Created by {job.admin_name}</small> : null}
                       <small>{job.job_role || 'General'} • {job.location || '-'}</small>
                     </div>
                   </td>

@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const pool = require('../config/db');
 const { NOTIFICATION_TYPES, createNotification } = require('../services/notification.service');
 const { ensureCandidateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
+const { deleteStoredFile } = require('../services/uploadedFile.service');
 const { generatePublicSlug } = require('../utils/auth');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
@@ -217,6 +218,8 @@ exports.getAdminJobs = async (req, res) => {
          j.id,
          j.admin_id,
          j.admin_id AS creator_user_id,
+         a.name AS admin_name,
+         a.phone AS admin_phone,
          j.application_name,
          j.company_name,
          j.logo_url,
@@ -237,6 +240,7 @@ exports.getAdminJobs = async (req, res) => {
          j.created_at,
          j.updated_at
        FROM jobs j
+       LEFT JOIN admins a ON a.id = j.admin_id
        LEFT JOIN job_roles jr
          ON LOWER(COALESCE(NULLIF(TRIM(j.job_role), ''), 'General')) = LOWER(jr.role_name)
        WHERE j.admin_id = $1
@@ -342,6 +346,8 @@ exports.createJob = async (req, res) => {
 
     res.status(201).json({
       ...result.rows[0],
+      admin_name: req.user.name || '',
+      admin_phone: req.user.phone || '',
       creator_user_id: req.user.id,
       creator_role: req.user.role || 'admin',
       job_role: resolvedRole.role_name || 'General',
@@ -422,6 +428,8 @@ exports.updateJob = async (req, res) => {
 
     res.json({
       ...result.rows[0],
+      admin_name: req.user.name || '',
+      admin_phone: req.user.phone || '',
       creator_user_id: req.user.id,
       creator_role: req.user.role || 'admin',
       job_role: resolvedRole.role_name || result.rows[0].job_role || 'General',
@@ -589,15 +597,20 @@ exports.deleteAdminProfile = async (req, res) => {
       if (fs.existsSync(resumePath)) {
         fs.unlinkSync(resumePath);
       }
+
+      await deleteStoredFile(candidate.resume_url);
     }
 
     removeResumePreviewFile(candidate.resume_preview_url);
+    await deleteStoredFile(candidate.resume_preview_url);
 
     if (candidate.extra_file) {
       const extraFilePath = getUploadPathFromUrl(candidate.extra_file);
       if (fs.existsSync(extraFilePath)) {
         fs.unlinkSync(extraFilePath);
       }
+
+      await deleteStoredFile(candidate.extra_file);
     }
 
     await pool.query(`DELETE FROM candidates WHERE id = $1 AND admin_id = $2`, [req.params.id, req.user.id]);

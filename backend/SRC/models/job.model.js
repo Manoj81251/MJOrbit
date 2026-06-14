@@ -331,6 +331,29 @@ async function ensureDatabaseSchema() {
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS uploaded_files (
+      id SERIAL PRIMARY KEY,
+      storage_path TEXT NOT NULL UNIQUE,
+      original_name TEXT NOT NULL DEFAULT '',
+      mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+      content BYTEA NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    ALTER TABLE uploaded_files
+    ADD COLUMN IF NOT EXISTS original_name TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+    ADD COLUMN IF NOT EXISTS content BYTEA,
+    ADD COLUMN IF NOT EXISTS size_bytes INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  `);
+
+  await pool.query(`
     ALTER TABLE notifications
     ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES admins(id) ON DELETE CASCADE,
     ADD COLUMN IF NOT EXISTS role_scope VARCHAR(20) NOT NULL DEFAULT 'ADMIN',
@@ -441,6 +464,10 @@ async function ensureDatabaseSchema() {
   await pool.query(`
     CREATE INDEX IF NOT EXISTS idx_notifications_type
     ON notifications(type)
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_uploaded_files_storage_path
+    ON uploaded_files(storage_path)
   `);
 
   for (const roleName of DEFAULT_JOB_ROLES) {

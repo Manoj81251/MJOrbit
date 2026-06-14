@@ -4,6 +4,7 @@ const path = require('path');
 const pool = require('../config/db');
 const { NOTIFICATION_TYPES, createNotification } = require('../services/notification.service');
 const { ensureCandidateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
+const { deleteStoredFile } = require('../services/uploadedFile.service');
 const { generatePassword, hashPassword } = require('../utils/auth');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 const { resetAdminPassword, sanitizeAdmin } = require('./auth.controller');
@@ -441,15 +442,20 @@ exports.deleteProfile = async (req, res) => {
       if (fs.existsSync(resumePath)) {
         fs.unlinkSync(resumePath);
       }
+
+      await deleteStoredFile(candidate.resume_url);
     }
 
     removeResumePreviewFile(candidate.resume_preview_url);
+    await deleteStoredFile(candidate.resume_preview_url);
 
     if (candidate.extra_file) {
       const extraFilePath = getUploadPathFromUrl(candidate.extra_file);
       if (fs.existsSync(extraFilePath)) {
         fs.unlinkSync(extraFilePath);
       }
+
+      await deleteStoredFile(candidate.extra_file);
     }
 
     await pool.query(`DELETE FROM candidates WHERE id = $1`, [req.params.id]);

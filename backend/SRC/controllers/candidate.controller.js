@@ -3,6 +3,10 @@ const path = require('path');
 
 const pool = require('../config/db');
 const { ensureCandidateResumePreview, generateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
+const {
+  deleteStoredFile,
+  persistUploadedFileFromUrl
+} = require('../services/uploadedFile.service');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
 exports.createCandidate = async (req, res) => {
@@ -40,6 +44,25 @@ exports.createCandidate = async (req, res) => {
 
     if (!resume) {
       return res.status(400).json({ error: 'Resume is required' });
+    }
+
+    await persistUploadedFileFromUrl(resume, {
+      originalName: req.files?.resume?.[0]?.originalname || path.basename(resume),
+      mimeType: req.files?.resume?.[0]?.mimetype || ''
+    });
+
+    if (extraFile) {
+      await persistUploadedFileFromUrl(extraFile, {
+        originalName: req.files?.extra_file?.[0]?.originalname || path.basename(extraFile),
+        mimeType: req.files?.extra_file?.[0]?.mimetype || ''
+      });
+    }
+
+    if (resumePreviewUrl && resumePreviewUrl !== resume) {
+      await persistUploadedFileFromUrl(resumePreviewUrl, {
+        originalName: path.basename(resumePreviewUrl),
+        mimeType: 'application/pdf'
+      });
     }
 
     let selectedJobId = jobId ? Number.parseInt(jobId, 10) : null;
@@ -275,15 +298,20 @@ exports.deleteCandidate = async (req, res) => {
       if (fs.existsSync(resumePath)) {
         fs.unlinkSync(resumePath);
       }
+
+      await deleteStoredFile(candidate.resume_url);
     }
 
     removeResumePreviewFile(candidate.resume_preview_url);
+    await deleteStoredFile(candidate.resume_preview_url);
 
     if (candidate.extra_file) {
       const extraFilePath = getUploadPathFromUrl(candidate.extra_file);
       if (fs.existsSync(extraFilePath)) {
         fs.unlinkSync(extraFilePath);
       }
+
+      await deleteStoredFile(candidate.extra_file);
     }
 
     await pool.query(`DELETE FROM candidates WHERE id = $1`, [id]);

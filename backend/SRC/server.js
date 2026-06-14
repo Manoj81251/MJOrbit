@@ -2,6 +2,7 @@ const express = require('express');
 
 const app = require('./app');
 const { ensureDatabaseSchema } = require('./models/job.model');
+const { getStoredFileByPath } = require('./services/uploadedFile.service');
 const { getUploadRoot } = require('./utils/upload-paths');
 
 const PORT = process.env.PORT || 5000;
@@ -9,6 +10,23 @@ const HOST = process.env.HOST || '0.0.0.0';
 let schemaReady;
 
 app.use('/uploads', express.static(getUploadRoot()));
+app.get(/^\/uploads\/(.+)$/, async (req, res, next) => {
+  try {
+    const storedFile = await getStoredFileByPath(req.path);
+
+    if (!storedFile?.content) {
+      return next();
+    }
+
+    res.setHeader('Content-Type', storedFile.mime_type || 'application/octet-stream');
+    res.setHeader('Content-Length', storedFile.size_bytes || storedFile.content.length || 0);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(storedFile.content);
+  } catch (error) {
+    console.error('Stored upload fallback error:', error);
+    next(error);
+  }
+});
 
 app.get('/', (_req, res) => {
   res.status(200).json({
