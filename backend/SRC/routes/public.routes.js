@@ -24,6 +24,7 @@ router.get('/job-roles', controller.getPublicJobRoles);
 router.get('/ads', controller.getActiveAds);
 router.get('/jobs/by-role/:roleName', controller.getPublicJobsByRole);
 router.get('/jobs/by-id/:id', controller.getPublicJobById);
+router.post('/jobs/by-id/:id/apply', handleApplyUpload, controller.applyToPublicJobById);
 router.get('/jobs/:slug', controller.getPublicJobBySlug);
 router.post(
   '/jobs/:slug/apply',

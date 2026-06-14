@@ -16,7 +16,12 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import AppFooter from '../../components/AppFooter';
-import { getPublicJob, getPublicJobById, submitPublicApplication } from '../../services/api';
+import {
+  getPublicJob,
+  getPublicJobById,
+  submitPublicApplication,
+  submitPublicApplicationById
+} from '../../services/api';
 
 export default function CandidateForm() {
   const navigate = useNavigate();
@@ -128,7 +133,7 @@ export default function CandidateForm() {
       return alert('Please fill all required fields');
     }
 
-    if (!job.publicSlug) {
+    if (!job.publicSlug && !job.id) {
       return alert('Unable to submit without a selected job.');
     }
 
@@ -158,7 +163,11 @@ export default function CandidateForm() {
     }
 
     try {
-      await submitPublicApplication(job.publicSlug, formData);
+      if (job.publicSlug) {
+        await submitPublicApplication(job.publicSlug, formData);
+      } else {
+        await submitPublicApplicationById(job.id, formData);
+      }
       navigate(`/success?name=${encodeURIComponent(form.full_name)}`);
     } catch (error) {
       console.error('Application submit failed:', error?.response?.data || error);

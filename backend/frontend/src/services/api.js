@@ -130,5 +130,9 @@ export const submitPublicApplication = (slug, formData) =>
   API.post(`/public/jobs/${slug}/apply`, formData, {
     headers: { 'Content-Type': 'multipart/form-data' }
   });
+export const submitPublicApplicationById = (id, formData) =>
+  API.post(`/public/jobs/by-id/${id}/apply`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' }
+  });
 
 export default API;
