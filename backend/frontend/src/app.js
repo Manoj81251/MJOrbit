@@ -214,9 +214,7 @@ function App() {
         <Route
           element={
             <ProtectedRoute allowRoles={['super_admin']}>
-              <Layout>
-                <Dashboard />
-              </Layout>
+              <RouteRedirect to="/super-admin/dashboard" />
             </ProtectedRoute>
           }
           path="/super-admin/workspace"
@@ -224,9 +222,7 @@ function App() {
         <Route
           element={
             <ProtectedRoute allowRoles={['super_admin']}>
-              <Layout>
-                <Dashboard />
-              </Layout>
+              <RouteRedirect to="/super-admin/dashboard" />
             </ProtectedRoute>
           }
           path="/super-admin/admin-dashboard"

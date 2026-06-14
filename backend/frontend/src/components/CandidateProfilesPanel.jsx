@@ -1,12 +1,15 @@
 
 import { ExternalLink, Filter, Search, Trash2, UserRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import {
   deleteAdminProfileRecord,
+  deleteSuperAdminProfile,
   getAdminProfiles,
-  updateAdminProfileStatus
+  getSuperAdminProfiles,
+  updateAdminProfileStatus,
+  updateSuperAdminProfileStatus
 } from '../services/api';
 import { getCurrentAdmin } from '../services/authSession';
 
@@ -22,6 +25,7 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
   const isSuperAdmin = getCurrentAdmin()?.role === 'super_admin';
   const profileBaseRoute = isSuperAdmin ? '/super-admin/candidates' : '/admin/profiles';
   const [data, setData] = useState([]);
+  const [allProfiles, setAllProfiles] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState({
@@ -30,9 +34,61 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
     experience: searchParams.get('experience') || '',
     status: searchParams.get('status') || ''
   });
+  const pageSize = 10;
+
+  const filteredSuperAdminProfiles = useMemo(() => {
+    if (!isSuperAdmin) {
+      return [];
+    }
+
+    const normalizedName = filters.name.trim().toLowerCase();
+    const normalizedJobTitle = filters.job_title.trim().toLowerCase();
+    const normalizedExperience = filters.experience.trim().toLowerCase();
+    const normalizedStatus = filters.status.trim().toLowerCase();
+
+    return allProfiles.filter((candidate) => {
+      const matchesName = !normalizedName || candidate.full_name?.toLowerCase().includes(normalizedName);
+      const matchesJobTitle = !normalizedJobTitle || candidate.job_title?.toLowerCase().includes(normalizedJobTitle);
+      const matchesExperience = !normalizedExperience || String(candidate.experience || '').toLowerCase().includes(normalizedExperience);
+      const matchesStatus = !normalizedStatus || String(candidate.status || '').toLowerCase() === normalizedStatus;
+
+      return matchesName && matchesJobTitle && matchesExperience && matchesStatus;
+    });
+  }, [allProfiles, filters, isSuperAdmin]);
+
+  const totalPages = useMemo(() => {
+    if (!isSuperAdmin) {
+      return Math.max(1, Math.ceil(total / pageSize));
+    }
+
+    return Math.max(1, Math.ceil(filteredSuperAdminProfiles.length / pageSize));
+  }, [filteredSuperAdminProfiles.length, isSuperAdmin, total]);
 
   const loadData = async (nextFilters = filters, nextPage = page) => {
-    const response = await getAdminProfiles({ ...nextFilters, page: nextPage, pageSize: 10 });
+    if (isSuperAdmin) {
+      const response = await getSuperAdminProfiles();
+      const profiles = response.data || [];
+      const normalizedName = nextFilters.name.trim().toLowerCase();
+      const normalizedJobTitle = nextFilters.job_title.trim().toLowerCase();
+      const normalizedExperience = nextFilters.experience.trim().toLowerCase();
+      const normalizedStatus = nextFilters.status.trim().toLowerCase();
+      const filtered = profiles.filter((candidate) => {
+        const matchesName = !normalizedName || candidate.full_name?.toLowerCase().includes(normalizedName);
+        const matchesJobTitle = !normalizedJobTitle || candidate.job_title?.toLowerCase().includes(normalizedJobTitle);
+        const matchesExperience = !normalizedExperience || String(candidate.experience || '').toLowerCase().includes(normalizedExperience);
+        const matchesStatus = !normalizedStatus || String(candidate.status || '').toLowerCase() === normalizedStatus;
+
+        return matchesName && matchesJobTitle && matchesExperience && matchesStatus;
+      });
+      const startIndex = (nextPage - 1) * pageSize;
+
+      setAllProfiles(profiles);
+      setData(filtered.slice(startIndex, startIndex + pageSize));
+      setTotal(filtered.length);
+      return;
+    }
+
+    const response = await getAdminProfiles({ ...nextFilters, page: nextPage, pageSize });
     setData(response.data.data || []);
     setTotal(response.data.total || 0);
   };
@@ -56,7 +112,11 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
   }, [searchParams]);
 
   const handleStatusChange = async (id, status) => {
-    await updateAdminProfileStatus(id, status);
+    if (isSuperAdmin) {
+      await updateSuperAdminProfileStatus(id, status);
+    } else {
+      await updateAdminProfileStatus(id, status);
+    }
     loadData(filters, page);
   };
 
@@ -65,7 +125,11 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
       return;
     }
 
-    await deleteAdminProfileRecord(id);
+    if (isSuperAdmin) {
+      await deleteSuperAdminProfile(id);
+    } else {
+      await deleteAdminProfileRecord(id);
+    }
     loadData(filters, page);
   };
 
@@ -236,7 +300,7 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
               Prev
             </button>
             <span className="pagination-chip active">{page}</span>
-            <button className="pagination-btn" disabled={data.length === 0} onClick={() => setPage(page + 1)} type="button">
+            <button className="pagination-btn" disabled={data.length === 0 || page >= totalPages} onClick={() => setPage(page + 1)} type="button">
               Next
             </button>
           </div>

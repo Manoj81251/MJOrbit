@@ -28,6 +28,8 @@ router.post('/ads', handleAdUpload, controller.createAd);
 router.delete('/ads/:id', controller.deleteAd);
 router.get('/jobs', controller.getJobs);
 router.get('/profiles', controller.getProfiles);
+router.get('/profiles/:id', controller.getProfileById);
+router.patch('/profiles/:id/status', controller.updateProfileStatus);
 router.delete('/profiles/:id', controller.deleteProfile);
 router.get('/password-requests', controller.getPasswordRequests);
 router.put('/password-requests/:id/resolve', controller.resolvePasswordRequest);

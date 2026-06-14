@@ -45,7 +45,7 @@ function getSidebarSections(role) {
       {
         title: 'Workspace',
         items: [
-          { to: '/super-admin/workspace', label: 'Dashboard', icon: LayoutDashboard, matchRoutes: ['/super-admin/dashboard', '/super-admin/workspace'] },
+          { to: '/super-admin/dashboard', label: 'Dashboard', icon: LayoutDashboard, matchRoutes: ['/super-admin/dashboard', '/super-admin/workspace'] },
           { to: '/super-admin/candidates', label: 'All Users', icon: UsersRound, matchRoutes: ['/super-admin/candidates'] },
           helpItem
         ]
@@ -226,7 +226,7 @@ export default function Layout({ children }) {
   const sidebarSections = getSidebarSections(profile?.role);
   const profileRoute = '/admin/profile';
   const settingsRoute = '/admin/settings';
-  const homeRoute = profile?.role === 'super_admin' ? '/super-admin/workspace' : '/admin/dashboard';
+  const homeRoute = profile?.role === 'super_admin' ? '/super-admin/dashboard' : '/admin/dashboard';
 
   const handleLogout = async () => {
     try {

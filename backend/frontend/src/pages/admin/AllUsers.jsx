@@ -1,9 +1,26 @@
 import { FileText } from 'lucide-react';
 
 import CandidateProfilesPanel from '../../components/CandidateProfilesPanel';
-import { exportAdminProfilesCsv } from '../../services/api';
+import { exportAdminProfilesCsv, getSuperAdminProfiles } from '../../services/api';
+import { getCurrentAdmin } from '../../services/authSession';
+import { downloadCsv } from '../../services/exportExcel';
 
 export default function AllUsers() {
+  const isSuperAdmin = getCurrentAdmin()?.role === 'super_admin';
+
+  const handleExport = async () => {
+    if (isSuperAdmin) {
+      const response = await getSuperAdminProfiles();
+      downloadCsv({
+        rows: response.data || [],
+        fileName: 'profiletrackhub-all-profiles.csv'
+      });
+      return;
+    }
+
+    await exportAdminProfilesCsv();
+  };
+
   return (
     <div className="dashboard-shell dashboard-shell-reference">
       <div className="dashboard-heading-row">
@@ -16,7 +33,7 @@ export default function AllUsers() {
         </div>
 
         <div className="dashboard-actions">
-          <button className="dashboard-action-btn white" onClick={() => exportAdminProfilesCsv()} type="button">
+          <button className="dashboard-action-btn white" onClick={handleExport} type="button">
             <FileText size={16} />
             <span>Export CSV</span>
           </button>

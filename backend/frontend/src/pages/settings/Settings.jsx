@@ -57,33 +57,49 @@ export default function SettingsPage() {
       return;
     }
 
-    await changePassword({
-      oldPassword: passwordForm.oldPassword,
-      newPassword: passwordForm.newPassword
-    });
+    try {
+      await changePassword({
+        oldPassword: passwordForm.oldPassword,
+        newPassword: passwordForm.newPassword
+      });
 
-    setPasswordForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
-    alert('Password updated successfully.');
+      setPasswordForm({ oldPassword: '', newPassword: '', confirmPassword: '' });
+      alert('Password updated successfully.');
+    } catch (error) {
+      alert(error?.response?.data?.error || 'Unable to change password.');
+    }
   };
 
   const handleCreateAdmin = async (event) => {
     event.preventDefault();
-    const response = await createAdminAccount(adminForm);
-    setGeneratedPassword(response.data.generatedPassword || '');
-    setAdminForm({ name: '', phone: '' });
-    alert('Recruiter account created.');
+    try {
+      const response = await createAdminAccount(adminForm);
+      setGeneratedPassword(response.data.generatedPassword || '');
+      setAdminForm({ name: '', phone: '' });
+      alert('Recruiter account created.');
+    } catch (error) {
+      alert(error?.response?.data?.error || 'Unable to create recruiter account.');
+    }
   };
 
   const handleResolveRequest = async (requestId) => {
-    await resolvePasswordRequest(requestId);
-    loadRequests();
+    try {
+      await resolvePasswordRequest(requestId);
+      loadRequests();
+    } catch (error) {
+      alert(error?.response?.data?.error || 'Unable to resolve password request.');
+    }
   };
 
   const handleResetPassword = async (adminId) => {
-    const response = await resetAdminPassword(adminId);
-    setGeneratedPassword(response.data.generatedPassword || '');
-    alert('Recruiter password reset successfully.');
-    loadRequests();
+    try {
+      const response = await resetAdminPassword(adminId);
+      setGeneratedPassword(response.data.generatedPassword || '');
+      alert('Recruiter password reset successfully.');
+      loadRequests();
+    } catch (error) {
+      alert(error?.response?.data?.error || 'Unable to reset recruiter password.');
+    }
   };
 
   const handleCopyPassword = async () => {
@@ -136,6 +152,7 @@ export default function SettingsPage() {
               <div className="col-12">
                 <label className="reference-label">Old password</label>
                 <input
+                  autoComplete="current-password"
                   className="form-control reference-input"
                   type="password"
                   value={passwordForm.oldPassword}
@@ -145,6 +162,7 @@ export default function SettingsPage() {
               <div className="col-12">
                 <label className="reference-label">New password</label>
                 <input
+                  autoComplete="new-password"
                   className="form-control reference-input"
                   type="password"
                   value={passwordForm.newPassword}
@@ -154,6 +172,7 @@ export default function SettingsPage() {
               <div className="col-12">
                 <label className="reference-label">Confirm password</label>
                 <input
+                  autoComplete="new-password"
                   className="form-control reference-input"
                   type="password"
                   value={passwordForm.confirmPassword}

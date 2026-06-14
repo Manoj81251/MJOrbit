@@ -81,6 +81,7 @@ export default function Login() {
             <div className="input-group input-icon-left">
               <Phone className="input-icon" size={18} />
               <input
+                autoComplete="tel"
                 className="form-control form-input"
                 placeholder="Enter recruiter phone number"
                 value={form.phone}
@@ -98,6 +99,7 @@ export default function Login() {
             <div className="input-group input-icon-left">
               <LockKeyhole className="input-icon" size={18} />
               <input
+                autoComplete="current-password"
                 className="form-control form-input"
                 placeholder="Enter password"
                 type="password"

@@ -13,13 +13,17 @@ export default function AdminProfile() {
 
   useEffect(() => {
     async function loadProfile() {
-      const response = await getSessionProfile();
-      const admin = response.data.admin;
-      setForm({
-        name: admin.name || '',
-        bio: admin.bio || '',
-        photoUrl: admin.photo_url || ''
-      });
+      try {
+        const response = await getSessionProfile();
+        const admin = response.data.admin;
+        setForm({
+          name: admin.name || '',
+          bio: admin.bio || '',
+          photoUrl: admin.photo_url || ''
+        });
+      } catch (_error) {
+        alert('Unable to load profile right now.');
+      }
     }
 
     loadProfile();
@@ -27,13 +31,17 @@ export default function AdminProfile() {
 
   const handleSave = async (event) => {
     event.preventDefault();
-    const response = await updateAdminProfile(form);
-    const session = getSession();
-    saveSession({
-      token: session?.token || '',
-      admin: response.data.admin
-    });
-    alert('Profile updated successfully.');
+    try {
+      const response = await updateAdminProfile(form);
+      const session = getSession();
+      saveSession({
+        token: session?.token || '',
+        admin: response.data.admin
+      });
+      alert('Profile updated successfully.');
+    } catch (error) {
+      alert(error?.response?.data?.error || 'Unable to update profile.');
+    }
   };
 
   return (

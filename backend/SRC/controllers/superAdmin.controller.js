@@ -3,7 +3,7 @@ const path = require('path');
 
 const pool = require('../config/db');
 const { NOTIFICATION_TYPES, createNotification } = require('../services/notification.service');
-const { removeResumePreviewFile } = require('../services/resumePreview.service');
+const { ensureCandidateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
 const { generatePassword, hashPassword } = require('../utils/auth');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 const { resetAdminPassword, sanitizeAdmin } = require('./auth.controller');
@@ -336,6 +336,74 @@ exports.getProfiles = async (_req, res) => {
   } catch (error) {
     console.error('superAdmin.getProfiles error:', error);
     res.status(500).json({ error: 'Failed to load profiles' });
+  }
+};
+
+exports.getProfileById = async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT c.*, a.name AS admin_name, a.phone AS admin_phone
+       FROM candidates c
+       LEFT JOIN admins a ON a.id = c.admin_id
+       WHERE c.id = $1
+       LIMIT 1`,
+      [req.params.id]
+    );
+
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: 'Profile not found' });
+    }
+
+    const profile = await ensureCandidateResumePreview(result.rows[0]);
+    res.json(profile);
+  } catch (error) {
+    console.error('superAdmin.getProfileById error:', error);
+    res.status(500).json({ error: 'Failed to load profile' });
+  }
+};
+
+exports.updateProfileStatus = async (req, res) => {
+  try {
+    const nextStatus = req.body.status?.trim();
+    const allowedStatuses = ['New', 'Interview Process', 'Shortlisted', 'Selected'];
+
+    if (!allowedStatuses.includes(nextStatus)) {
+      return res.status(400).json({ error: 'Invalid status value' });
+    }
+
+    const current = await pool.query(`SELECT * FROM candidates WHERE id = $1`, [req.params.id]);
+    const candidate = current.rows[0];
+
+    if (!candidate) {
+      return res.status(404).json({ error: 'Profile not found' });
+    }
+
+    const result = await pool.query(
+      `UPDATE candidates
+       SET status = $1,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2
+       RETURNING *`,
+      [nextStatus, req.params.id]
+    );
+
+    if (candidate.admin_id) {
+      await createNotification({
+        userId: candidate.admin_id,
+        roleScope: 'ADMIN',
+        actorId: req.user.id,
+        title: 'Candidate status updated',
+        message: `${candidate.full_name} moved to ${nextStatus}.`,
+        type: NOTIFICATION_TYPES.CANDIDATE_STATUS_UPDATED,
+        entityType: 'candidate',
+        entityId: candidate.id
+      });
+    }
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('superAdmin.updateProfileStatus error:', error);
+    res.status(500).json({ error: 'Failed to update candidate status' });
   }
 };
 

@@ -18,7 +18,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { getAdminProfileById } from '../../services/api';
+import { getAdminProfileById, getSuperAdminProfileById } from '../../services/api';
 import { getCurrentAdmin } from '../../services/authSession';
 import { getAssetUrl } from '../../services/runtime';
 
@@ -46,12 +46,12 @@ export default function ProfileView() {
 
   useEffect(() => {
     async function loadProfile() {
-      const response = await getAdminProfileById(id);
+      const response = isSuperAdmin ? await getSuperAdminProfileById(id) : await getAdminProfileById(id);
       setData(response.data);
     }
 
     loadProfile();
-  }, [id]);
+  }, [id, isSuperAdmin]);
 
   const resumeUrl = useMemo(
     () => getAssetUrl(data?.resume_url),

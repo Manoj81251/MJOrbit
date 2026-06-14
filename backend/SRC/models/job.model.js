@@ -497,7 +497,10 @@ async function ensureDatabaseSchema() {
              ELSE COALESCE(NULLIF(email, ''), $6)
            END,
            phone = $3,
-           password_hash = $4,
+           password_hash = CASE
+             WHEN password_hash IS NULL OR TRIM(password_hash) = '' THEN $4
+             ELSE password_hash
+           END,
            role = 'super_admin',
            status = 'active',
            updated_at = CURRENT_TIMESTAMP

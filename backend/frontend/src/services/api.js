@@ -106,6 +106,9 @@ export const updateAdminRole = (id, role) => API.patch(`/admins/${id}/role`, { r
 export const resetAdminPassword = (id) => API.post(`/super-admin/admins/${id}/reset-password`);
 export const getSuperAdminJobs = () => API.get('/super-admin/jobs');
 export const getSuperAdminProfiles = () => API.get('/super-admin/profiles');
+export const getSuperAdminProfileById = (id) => API.get(`/super-admin/profiles/${id}`);
+export const updateSuperAdminProfileStatus = (id, status) =>
+  API.patch(`/super-admin/profiles/${id}/status`, { status });
 export const deleteSuperAdminProfile = (id) => API.delete(`/super-admin/profiles/${id}`);
 export const getSuperAdminAds = () => API.get('/super-admin/ads');
 export const createSuperAdminAd = (formData) =>
