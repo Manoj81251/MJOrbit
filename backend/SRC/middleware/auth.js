@@ -1,6 +1,23 @@
 const pool = require('../config/db');
 const { verifyToken } = require('../utils/auth');
 
+function normalizeRole(role = '') {
+  const normalized = String(role || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+
+  if (normalized === 'superadmin' || normalized === 'super_admin') {
+    return 'super_admin';
+  }
+
+  if (normalized === 'recruiter' || normalized === 'admin') {
+    return 'admin';
+  }
+
+  return normalized;
+}
+
 async function requireAuth(req, res, next) {
   try {
     const authHeader = req.headers.authorization || '';
@@ -19,7 +36,7 @@ async function requireAuth(req, res, next) {
     );
 
     const admin = result.rows[0];
-    const sessionRole = payload?.role;
+    const sessionRole = normalizeRole(payload?.role);
 
     if (!admin || admin.status !== 'active') {
       return res.status(401).json({ error: 'Session is no longer active' });
@@ -27,7 +44,7 @@ async function requireAuth(req, res, next) {
 
     req.user = {
       ...admin,
-      role: sessionRole || admin.role
+      role: sessionRole || normalizeRole(admin.role)
     };
     next();
   } catch (_error) {
@@ -41,7 +58,10 @@ function requireRole(...roles) {
       return res.status(401).json({ error: 'Authentication required' });
     }
 
-    if (!roles.includes(req.user.role)) {
+    const allowedRoles = roles.map((role) => normalizeRole(role));
+    const currentRole = normalizeRole(req.user.role);
+
+    if (!allowedRoles.includes(currentRole)) {
       return res.status(403).json({ error: 'Access denied' });
     }
 
@@ -51,5 +71,6 @@ function requireRole(...roles) {
 
 module.exports = {
   requireAuth,
-  requireRole
+  requireRole,
+  normalizeRole
 };

@@ -6,7 +6,7 @@ import { getCurrentAdmin } from '../../services/authSession';
 export default function CreateJob() {
   const navigate = useNavigate();
   const isSuperAdmin = getCurrentAdmin()?.role === 'super_admin';
-  const dashboardRoute = isSuperAdmin ? '/super-admin/workspace' : '/admin/dashboard';
+  const dashboardRoute = isSuperAdmin ? '/super-admin/dashboard' : '/admin/dashboard';
   const profilesRoute = isSuperAdmin ? '/super-admin/candidates' : '/admin/profiles';
 
   return (

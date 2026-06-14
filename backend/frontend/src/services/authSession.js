@@ -1,16 +1,56 @@
 const SESSION_KEY = 'profiletrackhub_auth_session';
 
+export function normalizeRole(role = '') {
+  const normalized = String(role || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+
+  if (normalized === 'superadmin' || normalized === 'super_admin') {
+    return 'super_admin';
+  }
+
+  if (normalized === 'recruiter' || normalized === 'admin') {
+    return 'admin';
+  }
+
+  return normalized;
+}
+
+function normalizeAdmin(admin) {
+  if (!admin) {
+    return null;
+  }
+
+  return {
+    ...admin,
+    role: normalizeRole(admin.role)
+  };
+}
+
+function normalizeSession(session) {
+  if (!session) {
+    return null;
+  }
+
+  return {
+    ...session,
+    user: normalizeAdmin(session.user),
+    admin: normalizeAdmin(session.admin)
+  };
+}
+
 export function getSession() {
   try {
     const raw = window.localStorage.getItem(SESSION_KEY);
-    return raw ? JSON.parse(raw) : null;
+    return raw ? normalizeSession(JSON.parse(raw)) : null;
   } catch (_error) {
     return null;
   }
 }
 
 export function saveSession(session) {
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  window.localStorage.setItem(SESSION_KEY, JSON.stringify(normalizeSession(session)));
   window.dispatchEvent(new Event('profiletrackhub-session-updated'));
 }
 
@@ -24,7 +64,7 @@ export function getToken() {
 }
 
 export function getCurrentAdmin() {
-  return getSession()?.admin || null;
+  return normalizeAdmin(getSession()?.admin) || null;
 }
 
 export function isAuthenticated() {

@@ -44,8 +44,10 @@ export default function CandidateForm() {
   const [resume, setResume] = useState(null);
   const [extraFile, setExtraFile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [job, setJob] = useState({
     id: '',
+    roleId: null,
     publicSlug: '',
     jobTitle: '',
     jobRole: '',
@@ -71,6 +73,7 @@ export default function CandidateForm() {
 
         setJob({
           id: payload.id,
+          roleId: payload.role_id || null,
           publicSlug: payload.public_slug || slug || '',
           jobTitle: payload.job_title || '',
           jobRole: payload.job_role || 'General',
@@ -129,6 +132,10 @@ export default function CandidateForm() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (submitting) {
+      return;
+    }
+
     if (!form.full_name || !form.email || !form.phone || !form.linkedin_url || !resume) {
       return alert('Please fill all required fields');
     }
@@ -147,6 +154,7 @@ export default function CandidateForm() {
     formData.append('location', form.location || '');
     formData.append('preferred_role', job.jobTitle || '');
     formData.append('jobId', job.id || '');
+    formData.append('role_id', job.roleId || '');
     formData.append('job_title', job.jobTitle || '');
     formData.append('job_role', job.jobRole || 'General');
     formData.append('job_description', job.jobDescription || '');
@@ -163,6 +171,7 @@ export default function CandidateForm() {
     }
 
     try {
+      setSubmitting(true);
       if (job.publicSlug) {
         await submitPublicApplication(job.publicSlug, formData);
       } else {
@@ -171,7 +180,9 @@ export default function CandidateForm() {
       navigate(`/success?name=${encodeURIComponent(form.full_name)}`);
     } catch (error) {
       console.error('Application submit failed:', error?.response?.data || error);
-      alert(error?.response?.data?.error || 'Server error');
+      alert(error?.response?.data?.message || error?.response?.data?.error || 'Server error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -406,8 +417,8 @@ export default function CandidateForm() {
               </div>
 
               <div className="col-12">
-                <button className="apply-submit-btn" type="submit">
-                  Submit Application
+                <button className="apply-submit-btn" disabled={submitting} type="submit">
+                  {submitting ? 'Submitting Application...' : 'Submit Application'}
                 </button>
               </div>
             </form>

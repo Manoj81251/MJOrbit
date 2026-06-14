@@ -17,6 +17,7 @@ import { getPublicAppUrl } from '../services/runtime';
 
 const initialForm = {
   jobTitle: '',
+  roleId: null,
   jobRole: 'General',
   location: '',
   vacancies: 1,
@@ -106,6 +107,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
 
     const payload = {
       jobTitle: form.jobTitle,
+      roleId: form.roleId || '',
       jobRole: form.jobRole || 'General',
       location: form.location,
       vacancies: Number(form.vacancies),
@@ -139,6 +141,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
     setEditingId(job.id);
     setForm({
       jobTitle: job.job_title || '',
+      roleId: job.role_id || null,
       jobRole: job.job_role || 'General',
       location: job.location || '',
       vacancies: job.vacancies || 1,
@@ -163,7 +166,11 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
       const response = await createJobRole({ roleName: newRoleName });
       const savedRole = response.data;
       await loadRoles();
-      handleChange('jobRole', savedRole.role_name);
+      setForm((current) => ({
+        ...current,
+        roleId: savedRole.id || null,
+        jobRole: savedRole.role_name
+      }));
       setNewRoleName('');
       setNotice('New job role added successfully.');
     } catch (error) {
@@ -284,7 +291,14 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
                 <select
                   className="form-select form-select-base premium-lg-input"
                   value={form.jobRole}
-                  onChange={(event) => handleChange('jobRole', event.target.value)}
+                  onChange={(event) => {
+                    const selectedRole = roleOptions.find((role) => role.role_name === event.target.value);
+                    setForm((current) => ({
+                      ...current,
+                      roleId: selectedRole?.id || null,
+                      jobRole: event.target.value
+                    }));
+                  }}
                 >
                   {roleOptions.map((role) => (
                     <option key={role.role_name} value={role.role_name}>

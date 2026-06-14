@@ -2,8 +2,9 @@ import { Copy, ExternalLink, Link2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { getAdminJobs } from '../../services/api';
+import { getAdminJobs, getSuperAdminJobs } from '../../services/api';
 import { getCurrentAdmin } from '../../services/authSession';
+import { getPublicAppUrl } from '../../services/runtime';
 
 export default function CreateLink() {
   const navigate = useNavigate();
@@ -12,12 +13,24 @@ export default function CreateLink() {
 
   useEffect(() => {
     async function loadJobs() {
-      const response = await getAdminJobs();
+      const response = isSuperAdmin ? await getSuperAdminJobs() : await getAdminJobs();
       setJobs(response.data || []);
     }
 
     loadJobs();
-  }, []);
+  }, [isSuperAdmin]);
+
+  const getJobPublicLink = (job) => {
+    if (job?.public_url) {
+      return job.public_url;
+    }
+
+    if (job?.public_slug) {
+      return getPublicAppUrl(`/jobs/${job.public_slug}`);
+    }
+
+    return getPublicAppUrl(`/apply?jobId=${job?.id || ''}`);
+  };
 
   const copyLink = async (value) => {
     await navigator.clipboard.writeText(value);
@@ -29,7 +42,7 @@ export default function CreateLink() {
       <div className="jobs-page-topbar">
         <button
           className="back-link-btn"
-          onClick={() => navigate(isSuperAdmin ? '/super-admin/workspace' : '/admin/dashboard')}
+          onClick={() => navigate(isSuperAdmin ? '/super-admin/dashboard' : '/admin/dashboard')}
           type="button"
         >
           ← Back to Dashboard
@@ -73,13 +86,13 @@ export default function CreateLink() {
                       {job.status}
                     </span>
                   </td>
-                  <td className="text-break">{job.public_url}</td>
+                  <td className="text-break">{getJobPublicLink(job)}</td>
                   <td>
                     <div className="jobs-table-actions">
-                      <button className="table-icon-action" onClick={() => copyLink(job.public_url)} type="button">
+                      <button className="table-icon-action" onClick={() => copyLink(getJobPublicLink(job))} type="button">
                         <Copy size={15} />
                       </button>
-                      <button className="table-icon-action edit" onClick={() => window.open(job.public_url, '_blank')} type="button">
+                      <button className="table-icon-action edit" onClick={() => window.open(getJobPublicLink(job), '_blank')} type="button">
                         <ExternalLink size={15} />
                       </button>
                     </div>

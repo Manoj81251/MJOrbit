@@ -1,6 +1,7 @@
 const pool = require('../config/db');
 const { NOTIFICATION_TYPES, createNotification } = require('../services/notification.service');
 const { generatePassword, hashPassword, signToken, verifyPassword } = require('../utils/auth');
+const { normalizeRole } = require('../middleware/auth');
 
 function sanitizeAdmin(admin) {
   if (!admin) {
@@ -12,7 +13,7 @@ function sanitizeAdmin(admin) {
     name: admin.name,
     email: admin.email || '',
     phone: admin.phone,
-    role: admin.role,
+    role: normalizeRole(admin.role),
     status: admin.status,
     bio: admin.bio || '',
     photo_url: admin.photo_url || '',

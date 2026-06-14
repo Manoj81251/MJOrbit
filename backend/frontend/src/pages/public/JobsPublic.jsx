@@ -343,7 +343,7 @@ export default function JobsPublic() {
 
               <div className="public-role-jobs-panel">
                 <div className="public-role-jobs-header">
-                  <div className="public-role-jobs-header-labels">
+                  <div className="public-role-jobs-header-labels public-role-job-grid">
                     <span>Job Title</span>
                     <span>Job Role</span>
                     <span>Location</span>
@@ -355,7 +355,7 @@ export default function JobsPublic() {
 
                 <div className="public-role-jobs-list">
                   {filteredJobs.map((job) => (
-                    <article className="public-role-job-row" key={job.id}>
+                    <article className="public-role-job-row public-role-job-grid" key={job.id}>
                       <div className="public-role-job-cell job-title">
                         <div className="public-role-job-label">Job Title</div>
                         <div className="public-role-job-value fw-semibold">{job.job_title}</div>

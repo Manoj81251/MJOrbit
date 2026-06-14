@@ -1,8 +1,59 @@
+const fs = require('fs');
+
 const pool = require('../config/db');
 const { NOTIFICATION_TYPES, createNotification } = require('../services/notification.service');
 const { ensureCandidateResumePreview, generateResumePreview } = require('../services/resumePreview.service');
+const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
 const validAdPages = new Set(['recruiter_dashboard', 'public_jobs']);
+
+function cleanupUploadedApplicationFiles(files = {}, previewUrl = '') {
+  const resumeFileName = files?.resume?.[0]?.filename;
+  const extraFileName = files?.extra_file?.[0]?.filename;
+
+  for (const fileName of [resumeFileName, extraFileName]) {
+    if (!fileName) {
+      continue;
+    }
+
+    const uploadPath = getUploadPathFromUrl(`/uploads/${fileName}`);
+    if (fs.existsSync(uploadPath)) {
+      fs.unlinkSync(uploadPath);
+    }
+  }
+
+  if (previewUrl) {
+    const previewPath = getUploadPathFromUrl(previewUrl);
+    if (fs.existsSync(previewPath)) {
+      fs.unlinkSync(previewPath);
+    }
+  }
+}
+
+async function findExistingCandidate(client, { adminId, jobId, email, phone }) {
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const normalizedPhone = String(phone || '').replace(/\D+/g, '');
+
+  if (!normalizedEmail && !normalizedPhone) {
+    return null;
+  }
+
+  const result = await client.query(
+    `SELECT *
+     FROM candidates
+     WHERE admin_id = $1
+       AND job_id = $2
+       AND (
+         ($3 <> '' AND LOWER(TRIM(COALESCE(email, ''))) = $3)
+         OR ($4 <> '' AND REGEXP_REPLACE(COALESCE(phone, ''), '\\D', '', 'g') = $4)
+       )
+     ORDER BY created_at ASC, id ASC
+     LIMIT 1`,
+    [adminId, jobId, normalizedEmail, normalizedPhone]
+  );
+
+  return result.rows[0] || null;
+}
 
 async function insertPublicApplication({ job, body, files }) {
   const {
@@ -41,104 +92,145 @@ async function insertPublicApplication({ job, body, files }) {
   const extraFile = files?.extra_file?.[0]?.filename
     ? `/uploads/${files.extra_file[0].filename}`
     : null;
-  const resumePreviewUrl = await generateResumePreview(resume);
 
   if (!resume) {
     return { status: 400, body: { error: 'Resume is required' } };
   }
 
-  const result = await pool.query(
-    `INSERT INTO candidates (
-      full_name,
+  const client = await pool.connect();
+  let resumePreviewUrl = '';
+
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
+      `candidate_apply:${job.admin_id}:${job.id}:${String(email || '').trim().toLowerCase()}:${String(phone || '').replace(/\D+/g, '')}`
+    ]);
+
+    const duplicateCandidate = await findExistingCandidate(client, {
+      adminId: job.admin_id,
+      jobId: job.id,
       email,
-      phone,
-      skills,
-      experience,
-      location,
-      preferred_role,
-      source,
-      hybrid,
-      relocate,
-      resume_url,
-      resume_preview_url,
-      extra_file,
-      job_id,
-      admin_id,
-      job_title,
-      job_role,
-      linkedin_url,
-      job_description,
-      job_location,
-      work_preference,
-      contract_type,
-      visa,
-      status,
-      created_at,
-      updated_at
-    )
-    VALUES (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
-    )
-    RETURNING *`,
-    [
-      full_name,
-      email,
-      phone,
-      skills || '',
-      experience || null,
-      location || '',
-      preferred_role || job.job_title,
-      source || 'Public Job Link',
-      legacyHybridValue,
-      relocate === 'true' ? true : legacyRelocateValue,
-      resume,
-      resumePreviewUrl,
-      extraFile,
-      job.id,
-      job.admin_id,
-      job_title || job.job_title,
-      job_role || job.job_role || 'General',
-      linkedin_url || '',
-      job_description || job.job_description || '',
-      job.location || '',
-      workPreferenceValue,
-      contract_type || '',
-      visa || '',
-      'New'
-    ]
-  );
+      phone
+    });
 
-  const candidateWithPreview = await ensureCandidateResumePreview(result.rows[0]);
+    if (duplicateCandidate) {
+      await client.query('ROLLBACK');
+      cleanupUploadedApplicationFiles(files);
 
-  await Promise.all([
-    createNotification({
-      userId: job.admin_id,
-      roleScope: 'ADMIN',
-      title: 'New candidate application',
-      message: `${full_name} applied for ${job.job_title}.`,
-      type: NOTIFICATION_TYPES.APPLICATION_CREATED,
-      entityType: 'candidate',
-      entityId: result.rows[0].id
-    }),
-    createNotification({
-      userId: job.admin_id,
-      roleScope: 'ADMIN',
-      title: 'Resume uploaded',
-      message: `${full_name} uploaded a resume for ${job.job_title}.`,
-      type: NOTIFICATION_TYPES.RESUME_UPLOADED,
-      entityType: 'candidate',
-      entityId: result.rows[0].id
-    })
-  ]);
-
-  return {
-    status: 201,
-    body: {
-      success: true,
-      message: 'Application submitted successfully',
-      data: candidateWithPreview
+      const existingCandidate = await ensureCandidateResumePreview(duplicateCandidate);
+      return {
+        status: 409,
+        body: {
+          success: true,
+          duplicate: true,
+          message: 'You have already applied for this job.',
+          data: existingCandidate
+        }
+      };
     }
-  };
+
+    resumePreviewUrl = await generateResumePreview(resume);
+
+    const result = await client.query(
+      `INSERT INTO candidates (
+        full_name,
+        email,
+        phone,
+        skills,
+        experience,
+        location,
+        preferred_role,
+        source,
+        hybrid,
+        relocate,
+        resume_url,
+        resume_preview_url,
+        extra_file,
+        job_id,
+        admin_id,
+        job_title,
+        job_role,
+        linkedin_url,
+        job_description,
+        job_location,
+        work_preference,
+        contract_type,
+        visa,
+        status,
+        created_at,
+        updated_at
+      )
+      VALUES (
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP
+      )
+      RETURNING *`,
+      [
+        full_name,
+        email,
+        phone,
+        skills || '',
+        experience || null,
+        location || '',
+        preferred_role || job.job_title,
+        source || 'Public Job Link',
+        legacyHybridValue,
+        relocate === 'true' ? true : legacyRelocateValue,
+        resume,
+        resumePreviewUrl,
+        extraFile,
+        job.id,
+        job.admin_id,
+        job_title || job.job_title,
+        job_role || job.job_role || 'General',
+        linkedin_url || '',
+        job_description || job.job_description || '',
+        job.location || '',
+        workPreferenceValue,
+        contract_type || '',
+        visa || '',
+        'New'
+      ]
+    );
+
+    await client.query('COMMIT');
+    const candidateWithPreview = await ensureCandidateResumePreview(result.rows[0]);
+
+    await Promise.all([
+      createNotification({
+        userId: job.admin_id,
+        roleScope: 'ADMIN',
+        title: 'New candidate application',
+        message: `${full_name} applied for ${job.job_title}.`,
+        type: NOTIFICATION_TYPES.APPLICATION_CREATED,
+        entityType: 'candidate',
+        entityId: result.rows[0].id
+      }),
+      createNotification({
+        userId: job.admin_id,
+        roleScope: 'ADMIN',
+        title: 'Resume uploaded',
+        message: `${full_name} uploaded a resume for ${job.job_title}.`,
+        type: NOTIFICATION_TYPES.RESUME_UPLOADED,
+        entityType: 'candidate',
+        entityId: result.rows[0].id
+      })
+    ]);
+
+    return {
+      status: 201,
+      body: {
+        success: true,
+        message: 'Application submitted successfully',
+        data: candidateWithPreview
+      }
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    cleanupUploadedApplicationFiles(files, resumePreviewUrl);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 exports.getActiveAds = async (req, res) => {
@@ -166,9 +258,12 @@ exports.getPublicJobs = async (_req, res) => {
     const result = await pool.query(
       `SELECT id, admin_id, application_name, company_name, logo_url, job_title,
               COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+              jr.id AS role_id,
               location, salary, job_type, vacancies,
               skills, experience, job_description, public_slug, status, created_at, updated_at
        FROM jobs
+       LEFT JOIN job_roles jr
+         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
        WHERE status = 'Active'
        ORDER BY updated_at DESC, id DESC`
     );
@@ -207,9 +302,12 @@ exports.getPublicJobsByRole = async (req, res) => {
     const result = await pool.query(
       `SELECT id, admin_id, application_name, company_name, logo_url, job_title,
               COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+              jr.id AS role_id,
               location, salary, job_type, vacancies,
               skills, experience, job_description, public_slug, status, created_at, updated_at
        FROM jobs
+       LEFT JOIN job_roles jr
+         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
        WHERE status = 'Active'
          AND LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER($1)
        ORDER BY updated_at DESC, id DESC`,
@@ -228,9 +326,12 @@ exports.getPublicJobById = async (req, res) => {
     const result = await pool.query(
       `SELECT id, admin_id, application_name, company_name, logo_url, job_title,
               COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+              jr.id AS role_id,
               location, salary, job_type, vacancies,
               skills, experience, job_description, public_slug, status, created_at, updated_at
        FROM jobs
+       LEFT JOIN job_roles jr
+         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
        WHERE id = $1 AND status = 'Active'`,
       [req.params.id]
     );
@@ -251,9 +352,12 @@ exports.getPublicJobBySlug = async (req, res) => {
     const result = await pool.query(
       `SELECT id, admin_id, application_name, company_name, logo_url, job_title,
               COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+              jr.id AS role_id,
               location, salary, job_type, vacancies,
               skills, experience, job_description, public_slug, status, created_at, updated_at
        FROM jobs
+       LEFT JOIN job_roles jr
+         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
        WHERE public_slug = $1 AND status = 'Active'`,
       [req.params.slug]
     );

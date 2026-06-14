@@ -17,13 +17,16 @@ function normalizeAdRow(ad) {
 }
 
 function normalizeRoleForStorage(role = '') {
-  const normalized = String(role || '').trim().toLowerCase();
+  const normalized = String(role || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
 
   if (normalized === 'recruiter' || normalized === 'admin') {
     return 'admin';
   }
 
-  if (normalized === 'super_admin') {
+  if (normalized === 'super_admin' || normalized === 'superadmin') {
     return 'super_admin';
   }
 
@@ -53,9 +56,13 @@ exports.getDashboard = async (_req, res) => {
          FROM admins`
       ),
       pool.query(
-        `SELECT j.id, j.job_title, j.location, j.status, j.created_at, a.name AS admin_name
+        `SELECT j.id, j.job_title, j.location, j.status, j.created_at, a.name AS admin_name,
+                COALESCE(NULLIF(TRIM(j.job_role), ''), 'General') AS job_role,
+                jr.id AS role_id
          FROM jobs j
          LEFT JOIN admins a ON a.id = j.admin_id
+         LEFT JOIN job_roles jr
+           ON LOWER(COALESCE(NULLIF(TRIM(j.job_role), ''), 'General')) = LOWER(jr.role_name)
          ORDER BY j.created_at DESC
          LIMIT 5`
       ),
@@ -310,9 +317,13 @@ exports.resetPassword = async (req, res) => {
 exports.getJobs = async (_req, res) => {
   try {
     const result = await pool.query(
-      `SELECT j.*, a.name AS admin_name, a.phone AS admin_phone
+      `SELECT j.*, a.name AS admin_name, a.phone AS admin_phone,
+              COALESCE(NULLIF(TRIM(j.job_role), ''), 'General') AS job_role,
+              jr.id AS role_id
        FROM jobs j
        LEFT JOIN admins a ON a.id = j.admin_id
+       LEFT JOIN job_roles jr
+         ON LOWER(COALESCE(NULLIF(TRIM(j.job_role), ''), 'General')) = LOWER(jr.role_name)
        ORDER BY j.updated_at DESC, j.id DESC`
     );
 

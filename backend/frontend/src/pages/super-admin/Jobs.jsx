@@ -21,7 +21,7 @@ export default function SuperAdminJobs() {
 
   const filteredJobs = useMemo(() => {
     return jobs.filter((job) => {
-      const matchesSearch = !filters.search || [job.job_title, job.admin_name, job.location]
+      const matchesSearch = !filters.search || [job.job_title, job.job_role, job.admin_name, job.location]
         .some((value) => String(value || '').toLowerCase().includes(filters.search.toLowerCase()));
       const matchesStatus = !filters.status || job.status === filters.status;
       return matchesSearch && matchesStatus;
@@ -68,7 +68,7 @@ export default function SuperAdminJobs() {
             <div className="reference-input-wrap">
               <input
                 className="form-control reference-input pe-5"
-                placeholder="Search by title, admin, or location"
+                placeholder="Search by title, role, admin, or location"
                 value={filters.search}
                 onChange={(event) => setFilters({ ...filters, search: event.target.value })}
               />
@@ -96,6 +96,7 @@ export default function SuperAdminJobs() {
             <thead>
               <tr>
                 <th>Job Title</th>
+                <th>Job Role</th>
                 <th>Recruiter</th>
                 <th>Location</th>
                 <th>Vacancies</th>
@@ -107,8 +108,9 @@ export default function SuperAdminJobs() {
               {filteredJobs.map((job) => (
                 <tr key={job.id}>
                   <td className="fw-semibold">{job.job_title}</td>
-                  <td>{job.admin_name || '—'}</td>
-                  <td>{job.location || '—'}</td>
+                  <td>{job.job_role || 'General'}</td>
+                  <td>{job.admin_name || '-'}</td>
+                  <td>{job.location || '-'}</td>
                   <td>{job.vacancies}</td>
                   <td>
                     <span className={`status-pill ${job.status === 'Active' ? 'status-selected' : 'status-interview'}`}>
@@ -121,13 +123,13 @@ export default function SuperAdminJobs() {
                         <span>Open</span>
                         <ExternalLink size={14} />
                       </a>
-                    ) : '—'}
+                    ) : '-'}
                   </td>
                 </tr>
               ))}
               {filteredJobs.length === 0 ? (
                 <tr>
-                  <td className="text-center text-muted py-5" colSpan="6">
+                  <td className="text-center text-muted py-5" colSpan="7">
                     No jobs matched your filters.
                   </td>
                 </tr>

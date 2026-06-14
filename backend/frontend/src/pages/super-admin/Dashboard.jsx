@@ -12,10 +12,12 @@ import {
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { exportAdminProfilesCsv, exportAdminProfilesExcel, getSuperAdminDashboard } from '../../services/api';
+import { getSuperAdminDashboard, getSuperAdminProfiles } from '../../services/api';
+import { downloadCsv, downloadWorkbook } from '../../services/exportExcel';
 
 export default function SuperAdminDashboard() {
   const navigate = useNavigate();
+  const [exporting, setExporting] = useState(false);
   const [dashboard, setDashboard] = useState({
     counts: { total_admins: 0, total_jobs: 0, total_profiles: 0, total_help_requests: 0 },
     recentJobs: [],
@@ -33,6 +35,33 @@ export default function SuperAdminDashboard() {
 
     loadDashboard();
   }, []);
+
+  const handleExportCsv = async () => {
+    try {
+      setExporting(true);
+      const response = await getSuperAdminProfiles();
+      downloadCsv({
+        rows: response.data || [],
+        fileName: 'profiletrackhub-all-profiles.csv'
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleExportExcel = async () => {
+    try {
+      setExporting(true);
+      const response = await getSuperAdminProfiles();
+      downloadWorkbook({
+        sheetName: 'All Profiles',
+        rows: response.data || [],
+        fileName: 'profiletrackhub-all-profiles.xlsx'
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const cards = [
     { label: 'Total Recruiters', value: dashboard.counts.total_admins || 0, icon: UserRoundCog, tone: 'blue' },
@@ -62,11 +91,11 @@ export default function SuperAdminDashboard() {
             <Link2 size={16} />
             <span>Create Job Link</span>
           </button>
-          <button className="dashboard-action-btn white" onClick={() => exportAdminProfilesCsv()} type="button">
+          <button className="dashboard-action-btn white" disabled={exporting} onClick={handleExportCsv} type="button">
             <FileText size={16} />
             <span>Export CSV</span>
           </button>
-          <button className="dashboard-action-btn white" onClick={() => exportAdminProfilesExcel()} type="button">
+          <button className="dashboard-action-btn white" disabled={exporting} onClick={handleExportExcel} type="button">
             <FileSpreadsheet size={16} />
             <span>Export Excel</span>
           </button>

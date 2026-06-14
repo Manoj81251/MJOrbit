@@ -2353,13 +2353,17 @@ button {
   padding-bottom: 12px;
 }
 
-.public-role-jobs-header-labels {
-  color: #64748b;
+.public-role-job-grid {
   display: grid;
+  gap: 12px;
+  grid-template-columns: 2fr 1.2fr 1.5fr 1fr 1fr 120px;
+}
+
+.public-role-jobs-header-labels {
+  align-items: center;
+  color: #64748b;
   font-size: 0.78rem;
   font-weight: 800;
-  gap: 12px;
-  grid-template-columns: minmax(180px, 1.5fr) minmax(120px, 0.9fr) minmax(140px, 1fr) minmax(120px, 0.8fr) minmax(120px, 0.8fr) 120px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -2375,9 +2379,6 @@ button {
   border: 1px solid #e3eaf4;
   border-radius: 18px;
   box-shadow: 0 8px 18px rgba(15, 23, 42, 0.04);
-  display: grid;
-  gap: 12px;
-  grid-template-columns: minmax(180px, 1.5fr) minmax(120px, 0.9fr) minmax(140px, 1fr) minmax(120px, 0.8fr) minmax(120px, 0.8fr) 120px;
   min-height: 88px;
   padding: 16px 18px;
   transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
@@ -2390,16 +2391,22 @@ button {
 }
 
 .public-role-job-cell {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-width: 0;
 }
 
 .public-role-job-cell.action {
-  text-align: right;
+  align-items: center;
+  text-align: center;
 }
 
 .public-role-job-action-wrap {
   display: flex;
   justify-content: center;
+  width: 100%;
 }
 
 .public-role-job-label {
@@ -3925,7 +3932,6 @@ body {
 .public-role-job-row {
   align-items: center;
   border: 1px solid var(--theme-border);
-  grid-template-columns: 1.3fr repeat(4, minmax(0, 0.8fr)) 0.9fr;
   padding: 16px 18px;
 }
 
@@ -4007,8 +4013,8 @@ body {
     justify-content: flex-start;
   }
 
-  .public-role-job-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .public-role-job-grid {
+    grid-template-columns: 1fr 1fr;
   }
 
   .public-jobs-header {
@@ -4895,7 +4901,7 @@ body {
     grid-template-columns: 1fr;
   }
 
-  .public-role-job-row {
+  .public-role-job-grid {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -5093,13 +5099,22 @@ body {
     padding: 16px 14px;
   }
 
-  .public-role-job-row {
+  .public-role-job-grid {
     grid-template-columns: 1fr;
     gap: 14px;
   }
 
   .public-role-jobs-header {
     display: none;
+  }
+
+  .public-role-job-row {
+    border-radius: 18px;
+    padding: 16px 14px;
+  }
+
+  .public-role-job-cell {
+    align-items: flex-start;
   }
 
   .public-role-job-cell.action,

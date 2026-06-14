@@ -20,12 +20,14 @@ function buildJobPublicUrl(req, job) {
 
 function normalizeJobPayload(req, { requireAll = true } = {}) {
   const vacancies = Number.parseInt(req.body.vacancies, 10);
+  const roleId = Number.parseInt(req.body.roleId || req.body.role_id || '', 10);
   const payload = {
     applicationName: DEFAULT_APPLICATION_NAME,
     companyName: req.body.companyName?.trim() || DEFAULT_APPLICATION_NAME,
     logoUrl: '',
     jobTitle: req.body.jobTitle?.trim() || '',
-    jobRole: req.body.jobRole?.trim() || 'General',
+    jobRole: req.body.jobRole?.trim() || req.body.job_role?.trim() || '',
+    roleId: Number.isInteger(roleId) && roleId > 0 ? roleId : null,
     location: req.body.location?.trim() || '',
     salary: req.body.salary?.trim() || '',
     jobType: req.body.jobType?.trim() || '',
@@ -41,6 +43,42 @@ function normalizeJobPayload(req, { requireAll = true } = {}) {
   }
 
   return payload;
+}
+
+async function resolveJobRoleSelection({ roleId, jobRole }) {
+  if (roleId) {
+    const result = await pool.query(
+      `SELECT id, role_name
+       FROM job_roles
+       WHERE id = $1
+       LIMIT 1`,
+      [roleId]
+    );
+
+    if (result.rows[0]) {
+      return result.rows[0];
+    }
+  }
+
+  const normalizedRoleName = String(jobRole || '').trim();
+
+  if (!normalizedRoleName) {
+    return { id: null, role_name: 'General' };
+  }
+
+  const existing = await pool.query(
+    `SELECT id, role_name
+     FROM job_roles
+     WHERE LOWER(role_name) = LOWER($1)
+     LIMIT 1`,
+    [normalizedRoleName]
+  );
+
+  if (existing.rows[0]) {
+    return existing.rows[0];
+  }
+
+  return { id: null, role_name: normalizedRoleName };
 }
 
 function buildProfileFilters(query, adminId, { includeAdminName = false, startIndex = 2 } = {}) {
@@ -130,9 +168,12 @@ exports.getAdminDashboard = async (req, res) => {
 
     const [recentJobs, recentProfiles, recentHelpRequests] = await Promise.all([
       pool.query(
-        `SELECT id, job_title, location, vacancies, status, public_slug, created_at
-         , COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role
+        `SELECT id, job_title, location, vacancies, status, public_slug, created_at,
+                COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+                jr.id AS role_id
          FROM jobs
+         LEFT JOIN job_roles jr
+           ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
          WHERE admin_id = $1
          ORDER BY created_at DESC
          LIMIT 5`,
@@ -180,6 +221,7 @@ exports.getAdminJobs = async (req, res) => {
          logo_url,
          job_title,
          COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+         jr.id AS role_id,
          location,
          vacancies,
          salary,
@@ -193,6 +235,8 @@ exports.getAdminJobs = async (req, res) => {
          created_at,
          updated_at
        FROM jobs
+       LEFT JOIN job_roles jr
+         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
        WHERE admin_id = $1
        ORDER BY updated_at DESC, id DESC`,
       [req.user.id]
@@ -237,6 +281,8 @@ exports.createJob = async (req, res) => {
       return res.status(400).json({ error: 'Job title, location, and vacancies are required' });
     }
 
+    const resolvedRole = await resolveJobRoleSelection(payload);
+
     const publicSlug = generatePublicSlug(payload.jobTitle);
     const publicToken = crypto.randomBytes(12).toString('hex');
 
@@ -267,7 +313,7 @@ exports.createJob = async (req, res) => {
         payload.companyName,
         payload.logoUrl,
         payload.jobTitle,
-        payload.jobRole,
+        resolvedRole.role_name || 'General',
         payload.location,
         payload.salary,
         payload.jobType,
@@ -294,6 +340,8 @@ exports.createJob = async (req, res) => {
 
     res.status(201).json({
       ...result.rows[0],
+      job_role: resolvedRole.role_name || 'General',
+      role_id: resolvedRole.id || null,
       public_url: buildJobPublicUrl(req, result.rows[0])
     });
   } catch (error) {
@@ -315,6 +363,10 @@ exports.updateJob = async (req, res) => {
     }
 
     const payload = normalizeJobPayload(req, { requireAll: false });
+    const resolvedRole = await resolveJobRoleSelection({
+      roleId: payload.roleId,
+      jobRole: payload.jobRole || existing.job_role
+    });
 
     const result = await pool.query(
       `UPDATE jobs
@@ -339,7 +391,7 @@ exports.updateJob = async (req, res) => {
         payload.companyName || existing.company_name,
         payload.logoUrl || existing.logo_url,
         payload.jobTitle || existing.job_title,
-        payload.jobRole || existing.job_role || 'General',
+        resolvedRole.role_name || existing.job_role || 'General',
         payload.location || existing.location,
         payload.salary || existing.salary || '',
         payload.jobType || existing.job_type || '',
@@ -366,6 +418,8 @@ exports.updateJob = async (req, res) => {
 
     res.json({
       ...result.rows[0],
+      job_role: resolvedRole.role_name || result.rows[0].job_role || 'General',
+      role_id: resolvedRole.id || null,
       public_url: buildJobPublicUrl(req, result.rows[0])
     });
   } catch (error) {
