@@ -4,6 +4,7 @@ const { hashPassword } = require('../utils/auth');
 const DEFAULT_SUPER_ADMIN_PHONE = process.env.SUPER_ADMIN_PHONE || '9999999999';
 const DEFAULT_SUPER_ADMIN_NAME = process.env.SUPER_ADMIN_NAME || 'Super Admin';
 const DEFAULT_SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD?.trim() || '';
+const DEFAULT_SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL?.trim() || '';
 const DEFAULT_JOB_ROLES = [
   'General',
   'QA Analyst',
@@ -56,6 +57,7 @@ async function ensureDatabaseSchema() {
     CREATE TABLE IF NOT EXISTS admins (
       id SERIAL PRIMARY KEY,
       name VARCHAR(255) NOT NULL,
+      email VARCHAR(255),
       phone VARCHAR(30) NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
       role VARCHAR(20) NOT NULL CHECK (role IN ('super_admin', 'admin')),
@@ -65,6 +67,11 @@ async function ensureDatabaseSchema() {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
+  `);
+
+  await pool.query(`
+    ALTER TABLE admins
+    ADD COLUMN IF NOT EXISTS email VARCHAR(255)
   `);
 
   await pool.query(`
@@ -393,11 +400,47 @@ async function ensureDatabaseSchema() {
       );
     }
 
-    await pool.query(
-      `INSERT INTO admins (name, phone, password_hash, role, status)
-       VALUES ($1, $2, $3, 'super_admin', 'active')`,
-      [DEFAULT_SUPER_ADMIN_NAME, DEFAULT_SUPER_ADMIN_PHONE, hashPassword(DEFAULT_SUPER_ADMIN_PASSWORD)]
+    const existingAdminResult = await pool.query(
+      `SELECT id
+       FROM admins
+       WHERE phone = $1
+          OR ($2 <> '' AND LOWER(COALESCE(email, '')) = LOWER($2))
+       ORDER BY id ASC
+       LIMIT 1`,
+      [DEFAULT_SUPER_ADMIN_PHONE, DEFAULT_SUPER_ADMIN_EMAIL]
     );
+
+    if (existingAdminResult.rows[0]) {
+      await pool.query(
+        `UPDATE admins
+         SET name = $1,
+             email = CASE WHEN $2 <> '' THEN $2 ELSE email END,
+             phone = $3,
+             password_hash = $4,
+             role = 'super_admin',
+             status = 'active',
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $5`,
+        [
+          DEFAULT_SUPER_ADMIN_NAME,
+          DEFAULT_SUPER_ADMIN_EMAIL,
+          DEFAULT_SUPER_ADMIN_PHONE,
+          hashPassword(DEFAULT_SUPER_ADMIN_PASSWORD),
+          existingAdminResult.rows[0].id
+        ]
+      );
+    } else {
+      await pool.query(
+        `INSERT INTO admins (name, email, phone, password_hash, role, status)
+         VALUES ($1, NULLIF($2, ''), $3, $4, 'super_admin', 'active')`,
+        [
+          DEFAULT_SUPER_ADMIN_NAME,
+          DEFAULT_SUPER_ADMIN_EMAIL,
+          DEFAULT_SUPER_ADMIN_PHONE,
+          hashPassword(DEFAULT_SUPER_ADMIN_PASSWORD)
+        ]
+      );
+    }
 
     console.log('Initial super admin seeded from environment configuration.');
   }

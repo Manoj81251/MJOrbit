@@ -10,6 +10,7 @@ function sanitizeAdmin(admin) {
   return {
     id: admin.id,
     name: admin.name,
+    email: admin.email || '',
     phone: admin.phone,
     role: admin.role,
     status: admin.status,
@@ -21,17 +22,36 @@ function sanitizeAdmin(admin) {
 
 exports.adminLogin = async (req, res) => {
   try {
-    const { phone, password } = req.body;
+    const phone = req.body.phone?.trim() || '';
+    const email = req.body.email?.trim() || '';
+    const password = req.body.password;
+    const loginValue = phone || email;
 
-    if (!phone || !password) {
-      return res.status(400).json({ error: 'Phone number and password are required' });
+    if (!loginValue || !password) {
+      return res.status(400).json({
+        success: false,
+        message: 'Phone/email and password are required',
+        error: 'Phone/email and password are required'
+      });
     }
 
-    const result = await pool.query(`SELECT * FROM admins WHERE phone = $1`, [phone.trim()]);
+    const result = await pool.query(
+      `SELECT *
+       FROM admins
+       WHERE phone = $1
+          OR LOWER(COALESCE(email, '')) = LOWER($2)
+       ORDER BY id ASC
+       LIMIT 1`,
+      [loginValue, loginValue]
+    );
     const admin = result.rows[0];
 
     if (!admin || admin.status !== 'active' || !verifyPassword(password, admin.password_hash)) {
-      return res.status(401).json({ error: 'Invalid phone number or password' });
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials',
+        error: 'Invalid credentials'
+      });
     }
 
     const token = signToken({
@@ -41,12 +61,18 @@ exports.adminLogin = async (req, res) => {
     });
 
     res.json({
+      success: true,
       token,
+      user: sanitizeAdmin(admin),
       admin: sanitizeAdmin(admin)
     });
   } catch (error) {
     console.error('adminLogin error:', error);
-    res.status(500).json({ error: 'Unable to login right now' });
+    res.status(500).json({
+      success: false,
+      message: 'Unable to login right now',
+      error: 'Unable to login right now'
+    });
   }
 };
 

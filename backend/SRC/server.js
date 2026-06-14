@@ -45,7 +45,10 @@ function shouldInitializeSchemaForRequest() {
 
 async function startServer() {
   try {
+    console.log('Connecting to database...');
     await ensureSchemaReady();
+    console.log('DB Connected');
+    console.log('schema ready');
     app.listen(PORT, HOST, () => {
       console.log(`Server running on http://${HOST}:${PORT}`);
       console.log(`Local access: http://localhost:${PORT}`);

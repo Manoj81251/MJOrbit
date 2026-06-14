@@ -77,10 +77,25 @@ function verifyPassword(password, storedHash) {
     return false;
   }
 
-  const [salt, hash] = storedHash.split(':');
-  const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
+  try {
+    const [salt, hash] = storedHash.split(':');
 
-  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(derivedKey, 'hex'));
+    if (!salt || !hash) {
+      return false;
+    }
+
+    const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
+    const storedBuffer = Buffer.from(hash, 'hex');
+    const derivedBuffer = Buffer.from(derivedKey, 'hex');
+
+    if (storedBuffer.length !== derivedBuffer.length) {
+      return false;
+    }
+
+    return crypto.timingSafeEqual(storedBuffer, derivedBuffer);
+  } catch (_error) {
+    return false;
+  }
 }
 
 function generatePassword(length = 12) {
