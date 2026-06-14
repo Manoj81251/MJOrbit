@@ -28,11 +28,11 @@ app.use('/api/help-requests', helpRoutes);
 app.use('/api/help-center', helpRoutes);
 app.use('/api/job-roles', jobRoleRoutes);
 app.use('/api/notifications', notificationRoutes);
-app.use('/api/public', publicRoutes);
-app.use('/api', jobRoutes);
-app.use('/api/candidates', candidateRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admins', adminRoleRoutes);
 app.use('/api/super-admin', superAdminRoutes);
+app.use('/api/public', publicRoutes);
+app.use('/api', jobRoutes);
+app.use('/api/candidates', candidateRoutes);
 
 module.exports = app;

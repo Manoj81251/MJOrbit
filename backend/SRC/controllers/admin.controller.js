@@ -168,14 +168,14 @@ exports.getAdminDashboard = async (req, res) => {
 
     const [recentJobs, recentProfiles, recentHelpRequests] = await Promise.all([
       pool.query(
-        `SELECT id, job_title, location, vacancies, status, public_slug, created_at,
-                COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+        `SELECT jobs.id, jobs.job_title, jobs.location, jobs.vacancies, jobs.status, jobs.public_slug, jobs.created_at,
+                COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General') AS job_role,
                 jr.id AS role_id
          FROM jobs
          LEFT JOIN job_roles jr
-           ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
-         WHERE admin_id = $1
-         ORDER BY created_at DESC
+           ON LOWER(COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General')) = LOWER(jr.role_name)
+         WHERE jobs.admin_id = $1
+         ORDER BY jobs.created_at DESC
          LIMIT 5`,
         [req.user.id]
       ),
@@ -214,32 +214,34 @@ exports.getAdminJobs = async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
-         id,
-         admin_id,
-         application_name,
-         company_name,
-         logo_url,
-         job_title,
-         COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+         j.id,
+         j.admin_id,
+         j.admin_id AS creator_user_id,
+         j.application_name,
+         j.company_name,
+         j.logo_url,
+         j.job_title,
+         COALESCE(NULLIF(TRIM(j.job_role), ''), 'General') AS job_role,
          jr.id AS role_id,
-         location,
-         vacancies,
-         salary,
-         job_type,
-         skills,
-         experience,
-         job_description,
-         public_slug,
-         public_token,
-         status,
-         created_at,
-         updated_at
-       FROM jobs
+         $2::text AS creator_role,
+         j.location,
+         j.vacancies,
+         j.salary,
+         j.job_type,
+         j.skills,
+         j.experience,
+         j.job_description,
+         j.public_slug,
+         j.public_token,
+         j.status,
+         j.created_at,
+         j.updated_at
+       FROM jobs j
        LEFT JOIN job_roles jr
-         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
-       WHERE admin_id = $1
-       ORDER BY updated_at DESC, id DESC`,
-      [req.user.id]
+         ON LOWER(COALESCE(NULLIF(TRIM(j.job_role), ''), 'General')) = LOWER(jr.role_name)
+       WHERE j.admin_id = $1
+       ORDER BY j.updated_at DESC, j.id DESC`,
+      [req.user.id, req.user.role || 'admin']
     );
 
     let applicationCountMap = new Map();
@@ -340,6 +342,8 @@ exports.createJob = async (req, res) => {
 
     res.status(201).json({
       ...result.rows[0],
+      creator_user_id: req.user.id,
+      creator_role: req.user.role || 'admin',
       job_role: resolvedRole.role_name || 'General',
       role_id: resolvedRole.id || null,
       public_url: buildJobPublicUrl(req, result.rows[0])
@@ -418,6 +422,8 @@ exports.updateJob = async (req, res) => {
 
     res.json({
       ...result.rows[0],
+      creator_user_id: req.user.id,
+      creator_role: req.user.role || 'admin',
       job_role: resolvedRole.role_name || result.rows[0].job_role || 'General',
       role_id: resolvedRole.id || null,
       public_url: buildJobPublicUrl(req, result.rows[0])

@@ -20,7 +20,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { getAdminProfileById, getSuperAdminProfileById } from '../../services/api';
 import { getCurrentAdmin } from '../../services/authSession';
-import { getAssetUrl } from '../../services/runtime';
+import { getAssetUrl, getDocumentPreviewUrl } from '../../services/runtime';
 
 function DetailItem({ icon: Icon, label, value }) {
   return (
@@ -64,11 +64,10 @@ export default function ProfileView() {
 
     return data.resume_url.split('/').pop() || 'resume';
   }, [data?.resume_url]);
-  const isPdfResume = useMemo(() => /\.pdf$/i.test(resumeName), [resumeName]);
   const isDocResume = useMemo(() => /\.(doc|docx)$/i.test(resumeName), [resumeName]);
   const resumePreviewUrl = useMemo(
-    () => getAssetUrl(data?.resume_preview_url || (isPdfResume ? data?.resume_url : '')),
-    [data?.resume_preview_url, data?.resume_url, isPdfResume]
+    () => getDocumentPreviewUrl(data?.resume_url, data?.resume_preview_url),
+    [data?.resume_preview_url, data?.resume_url]
   );
 
   const handlePreviewResume = () => {

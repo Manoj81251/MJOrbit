@@ -20,6 +20,30 @@ export function getAssetUrl(assetPath = '') {
   return `${getApiBaseUrl()}${assetPath.startsWith('/') ? assetPath : `/${assetPath}`}`;
 }
 
+export function getDocumentPreviewUrl(assetPath = '', previewPath = '') {
+  const previewUrl = getAssetUrl(previewPath);
+
+  if (previewUrl) {
+    return previewUrl;
+  }
+
+  const sourceUrl = getAssetUrl(assetPath);
+
+  if (!sourceUrl) {
+    return '';
+  }
+
+  if (/\.pdf($|[?#])/i.test(sourceUrl)) {
+    return sourceUrl;
+  }
+
+  if (/\.(doc|docx)($|[?#])/i.test(sourceUrl)) {
+    return `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(sourceUrl)}`;
+  }
+
+  return '';
+}
+
 export function getPublicAppUrl(pathname = '') {
   const normalizedPathname = pathname.startsWith('/') ? pathname : `/${pathname}`;
 

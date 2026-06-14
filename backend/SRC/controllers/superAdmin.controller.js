@@ -50,7 +50,10 @@ exports.getDashboard = async (_req, res) => {
       pool.query(
         `SELECT
            COUNT(*) FILTER (WHERE role = 'admin')::int AS total_admins,
-           (SELECT COUNT(*)::int FROM jobs) AS total_jobs,
+           (SELECT COUNT(*)::int
+            FROM jobs j
+            INNER JOIN admins creator ON creator.id = j.admin_id
+            WHERE creator.role = 'admin') AS total_jobs,
            (SELECT COUNT(*)::int FROM candidates) AS total_profiles,
            (SELECT COUNT(*)::int FROM help_requests) AS total_help_requests
          FROM admins`
@@ -58,11 +61,14 @@ exports.getDashboard = async (_req, res) => {
       pool.query(
         `SELECT j.id, j.job_title, j.location, j.status, j.created_at, a.name AS admin_name,
                 COALESCE(NULLIF(TRIM(j.job_role), ''), 'General') AS job_role,
-                jr.id AS role_id
+                jr.id AS role_id,
+                j.admin_id AS creator_user_id,
+                a.role AS creator_role
          FROM jobs j
          LEFT JOIN admins a ON a.id = j.admin_id
          LEFT JOIN job_roles jr
            ON LOWER(COALESCE(NULLIF(TRIM(j.job_role), ''), 'General')) = LOWER(jr.role_name)
+         WHERE a.role = 'admin'
          ORDER BY j.created_at DESC
          LIMIT 5`
       ),
@@ -318,12 +324,15 @@ exports.getJobs = async (_req, res) => {
   try {
     const result = await pool.query(
       `SELECT j.*, a.name AS admin_name, a.phone AS admin_phone,
+              j.admin_id AS creator_user_id,
+              a.role AS creator_role,
               COALESCE(NULLIF(TRIM(j.job_role), ''), 'General') AS job_role,
               jr.id AS role_id
        FROM jobs j
        LEFT JOIN admins a ON a.id = j.admin_id
        LEFT JOIN job_roles jr
          ON LOWER(COALESCE(NULLIF(TRIM(j.job_role), ''), 'General')) = LOWER(jr.role_name)
+       WHERE a.role = 'admin'
        ORDER BY j.updated_at DESC, j.id DESC`
     );
 

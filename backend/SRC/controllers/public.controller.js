@@ -256,16 +256,16 @@ exports.getActiveAds = async (req, res) => {
 exports.getPublicJobs = async (_req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, admin_id, application_name, company_name, logo_url, job_title,
-              COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+      `SELECT jobs.id, jobs.admin_id, jobs.application_name, jobs.company_name, jobs.logo_url, jobs.job_title,
+              COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General') AS job_role,
               jr.id AS role_id,
-              location, salary, job_type, vacancies,
-              skills, experience, job_description, public_slug, status, created_at, updated_at
+              jobs.location, jobs.salary, jobs.job_type, jobs.vacancies,
+              jobs.skills, jobs.experience, jobs.job_description, jobs.public_slug, jobs.status, jobs.created_at, jobs.updated_at
        FROM jobs
        LEFT JOIN job_roles jr
-         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
-       WHERE status = 'Active'
-       ORDER BY updated_at DESC, id DESC`
+         ON LOWER(COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General')) = LOWER(jr.role_name)
+       WHERE jobs.status = 'Active'
+       ORDER BY jobs.updated_at DESC, jobs.id DESC`
     );
 
     res.json(result.rows);
@@ -300,17 +300,17 @@ exports.getPublicJobRoles = async (_req, res) => {
 exports.getPublicJobsByRole = async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, admin_id, application_name, company_name, logo_url, job_title,
-              COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+      `SELECT jobs.id, jobs.admin_id, jobs.application_name, jobs.company_name, jobs.logo_url, jobs.job_title,
+              COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General') AS job_role,
               jr.id AS role_id,
-              location, salary, job_type, vacancies,
-              skills, experience, job_description, public_slug, status, created_at, updated_at
+              jobs.location, jobs.salary, jobs.job_type, jobs.vacancies,
+              jobs.skills, jobs.experience, jobs.job_description, jobs.public_slug, jobs.status, jobs.created_at, jobs.updated_at
        FROM jobs
        LEFT JOIN job_roles jr
-         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
-       WHERE status = 'Active'
-         AND LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER($1)
-       ORDER BY updated_at DESC, id DESC`,
+         ON LOWER(COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General')) = LOWER(jr.role_name)
+       WHERE jobs.status = 'Active'
+         AND LOWER(COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General')) = LOWER($1)
+       ORDER BY jobs.updated_at DESC, jobs.id DESC`,
       [decodeURIComponent(req.params.roleName)]
     );
 
@@ -324,15 +324,15 @@ exports.getPublicJobsByRole = async (req, res) => {
 exports.getPublicJobById = async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, admin_id, application_name, company_name, logo_url, job_title,
-              COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+      `SELECT jobs.id, jobs.admin_id, jobs.application_name, jobs.company_name, jobs.logo_url, jobs.job_title,
+              COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General') AS job_role,
               jr.id AS role_id,
-              location, salary, job_type, vacancies,
-              skills, experience, job_description, public_slug, status, created_at, updated_at
+              jobs.location, jobs.salary, jobs.job_type, jobs.vacancies,
+              jobs.skills, jobs.experience, jobs.job_description, jobs.public_slug, jobs.status, jobs.created_at, jobs.updated_at
        FROM jobs
        LEFT JOIN job_roles jr
-         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
-       WHERE id = $1 AND status = 'Active'`,
+         ON LOWER(COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General')) = LOWER(jr.role_name)
+       WHERE jobs.id = $1 AND jobs.status = 'Active'`,
       [req.params.id]
     );
 
@@ -350,15 +350,15 @@ exports.getPublicJobById = async (req, res) => {
 exports.getPublicJobBySlug = async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, admin_id, application_name, company_name, logo_url, job_title,
-              COALESCE(NULLIF(TRIM(job_role), ''), 'General') AS job_role,
+      `SELECT jobs.id, jobs.admin_id, jobs.application_name, jobs.company_name, jobs.logo_url, jobs.job_title,
+              COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General') AS job_role,
               jr.id AS role_id,
-              location, salary, job_type, vacancies,
-              skills, experience, job_description, public_slug, status, created_at, updated_at
+              jobs.location, jobs.salary, jobs.job_type, jobs.vacancies,
+              jobs.skills, jobs.experience, jobs.job_description, jobs.public_slug, jobs.status, jobs.created_at, jobs.updated_at
        FROM jobs
        LEFT JOIN job_roles jr
-         ON LOWER(COALESCE(NULLIF(TRIM(job_role), ''), 'General')) = LOWER(jr.role_name)
-       WHERE public_slug = $1 AND status = 'Active'`,
+         ON LOWER(COALESCE(NULLIF(TRIM(jobs.job_role), ''), 'General')) = LOWER(jr.role_name)
+       WHERE jobs.public_slug = $1 AND jobs.status = 'Active'`,
       [req.params.slug]
     );
 
