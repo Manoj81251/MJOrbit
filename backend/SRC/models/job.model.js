@@ -5,6 +5,7 @@ const DEFAULT_SUPER_ADMIN_PHONE = process.env.SUPER_ADMIN_PHONE || '9999999999';
 const DEFAULT_SUPER_ADMIN_NAME = process.env.SUPER_ADMIN_NAME || 'Super Admin';
 const DEFAULT_SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD?.trim() || '';
 const DEFAULT_SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL?.trim() || '';
+const DEFAULT_SUPER_ADMIN_FALLBACK_EMAIL = 'admin@profiletrackhub.com';
 const DEFAULT_JOB_ROLES = [
   'General',
   'QA Analyst',
@@ -52,6 +53,74 @@ async function ensureCandidatesColumns() {
   `);
 }
 
+async function ensureAdminsColumns() {
+  await pool.query(`
+    ALTER TABLE admins
+    ADD COLUMN IF NOT EXISTS email TEXT
+  `);
+
+  await pool.query(`
+    ALTER TABLE admins
+    ADD COLUMN IF NOT EXISTS password_hash TEXT
+  `);
+
+  await pool.query(`
+    ALTER TABLE admins
+    ADD COLUMN IF NOT EXISTS status TEXT
+  `);
+
+  await pool.query(`
+    ALTER TABLE admins
+    ADD COLUMN IF NOT EXISTS bio TEXT
+  `);
+
+  await pool.query(`
+    ALTER TABLE admins
+    ADD COLUMN IF NOT EXISTS photo_url TEXT
+  `);
+
+  await pool.query(`
+    ALTER TABLE admins
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  `);
+
+  const legacyAdminsResult = await pool.query(`
+    SELECT id, password
+    FROM admins
+    WHERE (password_hash IS NULL OR TRIM(password_hash) = '')
+      AND password IS NOT NULL
+      AND TRIM(password) <> ''
+  `);
+
+  for (const admin of legacyAdminsResult.rows) {
+    await pool.query(
+      `UPDATE admins
+       SET password_hash = $1,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2`,
+      [hashPassword(admin.password), admin.id]
+    );
+  }
+
+  await pool.query(`
+    UPDATE admins
+    SET status = 'active'
+    WHERE status IS NULL OR TRIM(status) = ''
+  `);
+
+  await pool.query(`
+    UPDATE admins
+    SET bio = ''
+    WHERE bio IS NULL
+  `);
+
+  await pool.query(`
+    UPDATE admins
+    SET photo_url = ''
+    WHERE photo_url IS NULL
+  `);
+}
+
 async function ensureDatabaseSchema() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS admins (
@@ -73,6 +142,8 @@ async function ensureDatabaseSchema() {
     ALTER TABLE admins
     ADD COLUMN IF NOT EXISTS email VARCHAR(255)
   `);
+
+  await ensureAdminsColumns();
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS password_requests (
@@ -389,61 +460,72 @@ async function ensureDatabaseSchema() {
     ON CONFLICT (role_name) DO NOTHING
   `);
 
-  const superAdminResult = await pool.query(
-    `SELECT id FROM admins WHERE role = 'super_admin' ORDER BY id ASC LIMIT 1`
+  if (!DEFAULT_SUPER_ADMIN_PASSWORD) {
+    throw new Error(
+      'SUPER_ADMIN_PASSWORD must be set in backend/.env before the super admin can be seeded.'
+    );
+  }
+
+  const matchingAdminResult = await pool.query(
+    `SELECT id
+     FROM admins
+     WHERE phone = $1
+        OR ($2 <> '' AND LOWER(COALESCE(email, '')) = LOWER($2))
+     ORDER BY
+       CASE WHEN role = 'super_admin' THEN 0 ELSE 1 END,
+       id ASC
+     LIMIT 1`,
+    [DEFAULT_SUPER_ADMIN_PHONE, DEFAULT_SUPER_ADMIN_EMAIL]
   );
 
-  if (!superAdminResult.rows[0]) {
-    if (!DEFAULT_SUPER_ADMIN_PASSWORD) {
-      throw new Error(
-        'SUPER_ADMIN_PASSWORD must be set in backend/.env before the initial super admin can be seeded.'
-      );
-    }
+  const superAdminResult = await pool.query(
+    `SELECT id
+     FROM admins
+     WHERE role = 'super_admin'
+     ORDER BY id ASC
+     LIMIT 1`
+  );
 
-    const existingAdminResult = await pool.query(
-      `SELECT id
-       FROM admins
-       WHERE phone = $1
-          OR ($2 <> '' AND LOWER(COALESCE(email, '')) = LOWER($2))
-       ORDER BY id ASC
-       LIMIT 1`,
-      [DEFAULT_SUPER_ADMIN_PHONE, DEFAULT_SUPER_ADMIN_EMAIL]
+  const targetAdminId = matchingAdminResult.rows[0]?.id || superAdminResult.rows[0]?.id || null;
+
+  if (targetAdminId) {
+    await pool.query(
+      `UPDATE admins
+       SET name = $1,
+           email = CASE
+             WHEN $2 <> '' THEN $2
+             ELSE COALESCE(NULLIF(email, ''), $6)
+           END,
+           phone = $3,
+           password_hash = $4,
+           role = 'super_admin',
+           status = 'active',
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $5`,
+      [
+        DEFAULT_SUPER_ADMIN_NAME,
+        DEFAULT_SUPER_ADMIN_EMAIL,
+        DEFAULT_SUPER_ADMIN_PHONE,
+        hashPassword(DEFAULT_SUPER_ADMIN_PASSWORD),
+        targetAdminId,
+        DEFAULT_SUPER_ADMIN_FALLBACK_EMAIL
+      ]
     );
-
-    if (existingAdminResult.rows[0]) {
-      await pool.query(
-        `UPDATE admins
-         SET name = $1,
-             email = CASE WHEN $2 <> '' THEN $2 ELSE email END,
-             phone = $3,
-             password_hash = $4,
-             role = 'super_admin',
-             status = 'active',
-             updated_at = CURRENT_TIMESTAMP
-         WHERE id = $5`,
-        [
-          DEFAULT_SUPER_ADMIN_NAME,
-          DEFAULT_SUPER_ADMIN_EMAIL,
-          DEFAULT_SUPER_ADMIN_PHONE,
-          hashPassword(DEFAULT_SUPER_ADMIN_PASSWORD),
-          existingAdminResult.rows[0].id
-        ]
-      );
-    } else {
-      await pool.query(
-        `INSERT INTO admins (name, email, phone, password_hash, role, status)
-         VALUES ($1, NULLIF($2, ''), $3, $4, 'super_admin', 'active')`,
-        [
-          DEFAULT_SUPER_ADMIN_NAME,
-          DEFAULT_SUPER_ADMIN_EMAIL,
-          DEFAULT_SUPER_ADMIN_PHONE,
-          hashPassword(DEFAULT_SUPER_ADMIN_PASSWORD)
-        ]
-      );
-    }
-
-    console.log('Initial super admin seeded from environment configuration.');
+  } else {
+    await pool.query(
+      `INSERT INTO admins (name, email, phone, password_hash, role, status)
+       VALUES ($1, COALESCE(NULLIF($2, ''), $5), $3, $4, 'super_admin', 'active')`,
+      [
+        DEFAULT_SUPER_ADMIN_NAME,
+        DEFAULT_SUPER_ADMIN_EMAIL,
+        DEFAULT_SUPER_ADMIN_PHONE,
+        hashPassword(DEFAULT_SUPER_ADMIN_PASSWORD),
+        DEFAULT_SUPER_ADMIN_FALLBACK_EMAIL
+      ]
+    );
   }
+
+  console.log('Super admin reconciled from environment configuration.');
 }
 
 module.exports = {
