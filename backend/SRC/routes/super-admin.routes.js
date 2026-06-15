@@ -39,6 +39,7 @@ router.post('/ads', handleAdUpload, controller.createAd);
 router.delete('/ads/:id', controller.deleteAd);
 router.get('/jobs', controller.getJobs);
 router.get('/profiles', controller.getProfiles);
+router.get('/profiles/export-excel', controller.exportProfilesExcel);
 router.get('/profiles/:id', controller.getProfileById);
 router.put('/profiles/:id/resume', handleResumeUpload, controller.updateProfileResume);
 router.patch('/profiles/:id/status', controller.updateProfileStatus);

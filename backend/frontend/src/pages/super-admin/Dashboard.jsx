@@ -10,13 +10,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import ExportDateRangeModal from '../../components/ExportDateRangeModal';
 import { useLoading } from '../../components/LoadingProvider';
-import { getSuperAdminDashboard, getSuperAdminProfiles } from '../../services/api';
-import { downloadCsv, downloadWorkbook } from '../../services/exportExcel';
+import { exportSuperAdminProfilesExcel, getSuperAdminDashboard, getSuperAdminProfiles } from '../../services/api';
+import { downloadCsv } from '../../services/exportExcel';
 
 export default function SuperAdminDashboard() {
   const { navigateWithLoading } = useLoading();
   const [exporting, setExporting] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
   const [dashboard, setDashboard] = useState({
     counts: { total_admins: 0, total_jobs: 0, total_profiles: 0, total_help_requests: 0 },
     recentJobs: [],
@@ -49,17 +51,7 @@ export default function SuperAdminDashboard() {
   };
 
   const handleExportExcel = async () => {
-    try {
-      setExporting(true);
-      const response = await getSuperAdminProfiles();
-      downloadWorkbook({
-        sheetName: 'All Profiles',
-        rows: response.data || [],
-        fileName: 'profiletrackhub-all-profiles.xlsx'
-      });
-    } finally {
-      setExporting(false);
-    }
+    setExportModalOpen(true);
   };
 
   const cards = [
@@ -280,6 +272,22 @@ export default function SuperAdminDashboard() {
           </div>
         </div>
       </div>
+
+      <ExportDateRangeModal
+        open={exportModalOpen}
+        onClose={() => !exporting && setExportModalOpen(false)}
+        onConfirm={async (dateRange) => {
+          try {
+            setExporting(true);
+            await exportSuperAdminProfilesExcel(dateRange);
+            setExportModalOpen(false);
+          } finally {
+            setExporting(false);
+          }
+        }}
+        submitting={exporting}
+        title="Export All Profiles Excel"
+      />
     </div>
   );
 }

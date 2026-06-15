@@ -14,6 +14,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import AdsShowcase from '../../components/AdsShowcase';
 import CandidateProfilesPanel from '../../components/CandidateProfilesPanel';
+import ExportDateRangeModal from '../../components/ExportDateRangeModal';
 import { useLoading } from '../../components/LoadingProvider';
 import {
   exportAdminProfilesCsv,
@@ -38,6 +39,8 @@ export default function Dashboard() {
     }
   });
   const [ads, setAds] = useState([]);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   useEffect(() => {
     async function loadDashboard() {
@@ -145,7 +148,7 @@ export default function Dashboard() {
             <FileText size={16} />
             <span>Export CSV</span>
           </button>
-          <button className="dashboard-action-btn white" onClick={() => runWithLoading(() => exportAdminProfilesExcel(), 'Please wait...')} type="button">
+          <button className="dashboard-action-btn white" onClick={() => setExportModalOpen(true)} type="button">
             <FileSpreadsheet size={16} />
             <span>Export Excel</span>
           </button>
@@ -194,6 +197,22 @@ export default function Dashboard() {
       </div>
 
       <CandidateProfilesPanel />
+
+      <ExportDateRangeModal
+        open={exportModalOpen}
+        onClose={() => !exportingExcel && setExportModalOpen(false)}
+        onConfirm={async (dateRange) => {
+          try {
+            setExportingExcel(true);
+            await runWithLoading(() => exportAdminProfilesExcel(dateRange), 'Please wait...');
+            setExportModalOpen(false);
+          } finally {
+            setExportingExcel(false);
+          }
+        }}
+        submitting={exportingExcel}
+        title="Export Profiles Excel"
+      />
     </div>
   );
 }

@@ -428,6 +428,10 @@ button {
   z-index: 1100;
 }
 
+#change-password {
+  scroll-margin-top: 96px;
+}
+
 .header-profile-menu-item {
   align-items: center;
   background: transparent;
@@ -1641,6 +1645,29 @@ button {
   gap: 12px;
   justify-content: flex-end;
   padding: 0 22px 22px;
+}
+
+.export-date-modal {
+  max-width: 560px;
+}
+
+.export-date-modal-body {
+  gap: 18px;
+}
+
+.export-date-note {
+  align-items: center;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+  color: #1d4ed8;
+  display: inline-flex;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.export-date-error {
+  margin: 0;
 }
 
 .job-location-line {
@@ -5031,12 +5058,12 @@ body {
 
   .header-profile-menu {
     left: auto;
-    max-width: calc(100vw - 16px);
+    max-width: 320px;
     min-width: 0;
-    overflow: visible;
-    right: 8px;
-    width: min(280px, calc(100vw - 16px));
-    z-index: 1200;
+    overflow-y: auto;
+    right: 12px;
+    width: calc(100vw - 24px);
+    z-index: 9999;
   }
 
   .dashboard-page-title,
@@ -5229,6 +5256,10 @@ body {
     flex-direction: column-reverse;
   }
 
+  .export-date-note {
+    align-items: flex-start;
+  }
+
   .table-role-action {
     justify-content: center;
     width: 100%;
@@ -5419,13 +5450,14 @@ body {
 @media (max-width: 767px) {
   .notifications-dropdown {
     left: auto;
-    max-height: min(78vh, 540px);
-    right: -0.2rem;
-    width: min(380px, calc(100vw - 0.75rem));
+    max-height: 70vh;
+    right: 12px;
+    width: calc(100vw - 24px);
+    z-index: 9999;
   }
 
   .notifications-dropdown-list {
-    max-height: min(58vh, 420px);
+    max-height: calc(70vh - 120px);
   }
 }
 
@@ -5442,7 +5474,7 @@ body {
 
   .notifications-dropdown {
     left: auto;
-    right: -0.1rem;
-    width: calc(100vw - 0.5rem);
+    right: 12px;
+    width: calc(100vw - 24px);
   }
 }

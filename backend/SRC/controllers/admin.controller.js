@@ -7,6 +7,7 @@ const { NOTIFICATION_TYPES, createNotification } = require('../services/notifica
 const { ensureCandidateResumePreview, generateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
 const { deleteStoredFile, persistUploadedFileFromUrl } = require('../services/uploadedFile.service');
 const { generatePublicSlug } = require('../utils/auth');
+const { appendDateRangeFilter, buildExportFilename, parseExportDateRange } = require('../utils/exportDateRange');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
 const DEFAULT_APPLICATION_NAME = 'ProfileTrackHub';
@@ -106,6 +107,15 @@ function buildProfileFilters(query, adminId, { includeAdminName = false, startIn
     values.push(query.status);
     conditions.push(`c.status = $${index++}`);
   }
+
+  index = appendDateRangeFilter({
+    conditions,
+    values,
+    column: 'c.created_at',
+    fromDate: query.fromDate,
+    toDate: query.toDate,
+    startIndex: index
+  });
 
   const adminJoin = includeAdminName
     ? 'LEFT JOIN admins a ON a.id = c.admin_id'
@@ -709,8 +719,14 @@ exports.updateAdminProfileResume = async (req, res) => {
 
 exports.exportAdminProfilesExcel = async (req, res) => {
   try {
+    const dateRange = parseExportDateRange(req.query);
+
+    if (dateRange.error) {
+      return res.status(400).json({ error: dateRange.error });
+    }
+
     const ExcelJS = (await import('exceljs')).default;
-    const filterConfig = buildProfileFilters(req.query, req.user.id);
+    const filterConfig = buildProfileFilters({ ...req.query, ...dateRange }, req.user.id);
     const result = await pool.query(
       `SELECT c.*
        FROM candidates c
@@ -741,7 +757,10 @@ exports.exportAdminProfilesExcel = async (req, res) => {
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     );
-    res.setHeader('Content-Disposition', 'attachment; filename=admin-profiles.xlsx');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${buildExportFilename('admin-profiles', dateRange, 'xlsx')}"`
+    );
 
     await createNotification({
       userId: req.user.id,
@@ -772,8 +791,14 @@ exports.exportAdminProfilesExcel = async (req, res) => {
 
 exports.exportAdminProfilesCsv = async (req, res) => {
   try {
+    const dateRange = parseExportDateRange(req.query);
+
+    if (dateRange.error) {
+      return res.status(400).json({ error: dateRange.error });
+    }
+
     const json2csv = await import('json2csv');
-    const filterConfig = buildProfileFilters(req.query, req.user.id);
+    const filterConfig = buildProfileFilters({ ...req.query, ...dateRange }, req.user.id);
     const result = await pool.query(
       `SELECT c.*
        FROM candidates c
@@ -797,7 +822,7 @@ exports.exportAdminProfilesCsv = async (req, res) => {
     });
 
     res.header('Content-Type', 'text/csv');
-    res.attachment('admin-profiles.csv');
+    res.attachment(buildExportFilename('admin-profiles', dateRange, 'csv'));
     res.send(csv);
   } catch (error) {
     console.error('exportAdminProfilesCsv error:', error);

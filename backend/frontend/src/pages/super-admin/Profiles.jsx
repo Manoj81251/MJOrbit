@@ -1,8 +1,8 @@
 import { Download, ExternalLink, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { deleteSuperAdminProfile, getSuperAdminProfiles } from '../../services/api';
-import { downloadWorkbook } from '../../services/exportExcel';
+import ExportDateRangeModal from '../../components/ExportDateRangeModal';
+import { deleteSuperAdminProfile, exportSuperAdminProfilesExcel, getSuperAdminProfiles } from '../../services/api';
 import { getAssetUrl } from '../../services/runtime';
 
 const statusToneMap = {
@@ -18,6 +18,8 @@ export default function SuperAdminProfiles() {
     search: '',
     status: ''
   });
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const loadProfiles = async () => {
     const response = await getSuperAdminProfiles();
@@ -38,11 +40,7 @@ export default function SuperAdminProfiles() {
   }, [filters, profiles]);
 
   const handleExport = () => {
-    downloadWorkbook({
-      sheetName: 'All Profiles',
-      rows: filteredProfiles,
-      fileName: 'profiletrackhub-all-profiles.xlsx'
-    });
+    setExportModalOpen(true);
   };
 
   const handleDelete = async (profileId) => {
@@ -167,6 +165,26 @@ export default function SuperAdminProfiles() {
           </table>
         </div>
       </div>
+
+      <ExportDateRangeModal
+        open={exportModalOpen}
+        onClose={() => !exporting && setExportModalOpen(false)}
+        onConfirm={async (dateRange) => {
+          try {
+            setExporting(true);
+            await exportSuperAdminProfilesExcel({
+              ...dateRange,
+              search: filters.search,
+              status: filters.status
+            });
+            setExportModalOpen(false);
+          } finally {
+            setExporting(false);
+          }
+        }}
+        submitting={exporting}
+        title="Export Filtered Profiles Excel"
+      />
     </div>
   );
 }

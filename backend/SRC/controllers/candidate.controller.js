@@ -7,6 +7,7 @@ const {
   deleteStoredFile,
   persistUploadedFileFromUrl
 } = require('../services/uploadedFile.service');
+const { appendDateRangeFilter, buildExportFilename, parseExportDateRange } = require('../utils/exportDateRange');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
 exports.createCandidate = async (req, res) => {
@@ -205,14 +206,37 @@ exports.updateStatus = async (req, res) => {
 
 exports.exportCSV = async (req, res) => {
   try {
-    const result = await pool.query(`SELECT * FROM candidates`);
+    const dateRange = parseExportDateRange(req.query);
+
+    if (dateRange.error) {
+      return res.status(400).json({ error: dateRange.error });
+    }
+
+    let query = `SELECT * FROM candidates WHERE 1=1`;
+    const values = [];
+    const dateConditions = [];
+
+    appendDateRangeFilter({
+      conditions: dateConditions,
+      values,
+      column: 'created_at',
+      fromDate: dateRange.fromDate,
+      toDate: dateRange.toDate,
+      startIndex: 1
+    });
+
+    if (dateConditions.length) {
+      query += ` AND ${dateConditions.join(' AND ')}`;
+    }
+
+    const result = await pool.query(query, values);
     const json2csv = await import('json2csv');
     const Parser = json2csv.Parser || json2csv.default?.Parser || json2csv.default;
     const parser = new Parser();
     const csv = parser.parse(result.rows);
 
     res.header('Content-Type', 'text/csv');
-    res.attachment('candidates.csv');
+    res.attachment(buildExportFilename('candidates', dateRange, 'csv'));
     res.send(csv);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -222,6 +246,11 @@ exports.exportCSV = async (req, res) => {
 exports.exportExcel = async (req, res) => {
   const ExcelJS = (await import('exceljs')).default;
   const { name, job_title, experience, status } = req.query;
+  const dateRange = parseExportDateRange(req.query);
+
+  if (dateRange.error) {
+    return res.status(400).json({ error: dateRange.error });
+  }
 
   let query = `SELECT * FROM candidates WHERE 1=1`;
   const values = [];
@@ -244,6 +273,20 @@ exports.exportExcel = async (req, res) => {
   if (status) {
     values.push(status);
     query += ` AND status = $${values.length}`;
+  }
+
+  const dateConditions = [];
+  appendDateRangeFilter({
+    conditions: dateConditions,
+    values,
+    column: 'created_at',
+    fromDate: dateRange.fromDate,
+    toDate: dateRange.toDate,
+    startIndex: values.length + 1
+  });
+
+  if (dateConditions.length) {
+    query += ` AND ${dateConditions.join(' AND ')}`;
   }
 
   const result = await pool.query(query, values);
@@ -275,7 +318,7 @@ exports.exportExcel = async (req, res) => {
 
   res.setHeader(
     'Content-Disposition',
-    'attachment; filename=candidates.xlsx'
+    `attachment; filename="${buildExportFilename('candidates', dateRange, 'xlsx')}"`
   );
 
   await workbook.xlsx.write(res);

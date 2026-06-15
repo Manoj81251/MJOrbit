@@ -6,6 +6,7 @@ const { NOTIFICATION_TYPES, createNotification } = require('../services/notifica
 const { ensureCandidateResumePreview, generateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
 const { deleteStoredFile, persistUploadedFileFromUrl } = require('../services/uploadedFile.service');
 const { generatePassword, hashPassword } = require('../utils/auth');
+const { appendDateRangeFilter, buildExportFilename, parseExportDateRange } = require('../utils/exportDateRange');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 const { resetAdminPassword, sanitizeAdmin } = require('./auth.controller');
 
@@ -43,6 +44,61 @@ function buildRecruiterEmail(name = '', phone = '') {
   const normalizedPhone = String(phone || '').replace(/\D+/g, '');
 
   return `${normalizedName || 'recruiter'}${normalizedPhone ? `.${normalizedPhone}` : ''}@profiletrackhub.com`;
+}
+
+function buildSuperAdminProfileFilters(query = {}) {
+  const conditions = ['1=1'];
+  const values = [];
+  let index = 1;
+  const searchTerm = String(query.search || '').trim();
+  const nameTerm = String(query.name || '').trim();
+  const jobTitleTerm = String(query.job_title || '').trim();
+  const experienceTerm = String(query.experience || '').trim();
+  const statusTerm = String(query.status || '').trim();
+
+  if (searchTerm) {
+    values.push(`%${searchTerm}%`);
+    conditions.push(`(
+      c.full_name ILIKE $${index}
+      OR c.job_title ILIKE $${index}
+      OR a.name ILIKE $${index}
+    )`);
+    index += 1;
+  }
+
+  if (nameTerm) {
+    values.push(`%${nameTerm}%`);
+    conditions.push(`c.full_name ILIKE $${index++}`);
+  }
+
+  if (jobTitleTerm) {
+    values.push(`%${jobTitleTerm}%`);
+    conditions.push(`c.job_title ILIKE $${index++}`);
+  }
+
+  if (experienceTerm) {
+    values.push(`%${experienceTerm}%`);
+    conditions.push(`c.experience::text ILIKE $${index++}`);
+  }
+
+  if (statusTerm) {
+    values.push(statusTerm);
+    conditions.push(`c.status = $${index++}`);
+  }
+
+  index = appendDateRangeFilter({
+    conditions,
+    values,
+    column: 'c.created_at',
+    fromDate: query.fromDate,
+    toDate: query.toDate,
+    startIndex: index
+  });
+
+  return {
+    values,
+    whereClause: conditions.join(' AND ')
+  };
 }
 
 exports.getDashboard = async (req, res) => {
@@ -361,6 +417,81 @@ exports.getProfiles = async (_req, res) => {
   } catch (error) {
     console.error('superAdmin.getProfiles error:', error);
     res.status(500).json({ error: 'Failed to load profiles' });
+  }
+};
+
+exports.exportProfilesExcel = async (req, res) => {
+  try {
+    const dateRange = parseExportDateRange(req.query);
+
+    if (dateRange.error) {
+      return res.status(400).json({ error: dateRange.error });
+    }
+
+    const ExcelJS = (await import('exceljs')).default;
+    const filterConfig = buildSuperAdminProfileFilters({ ...req.query, ...dateRange });
+    const result = await pool.query(
+      `SELECT c.*, a.name AS admin_name, a.phone AS admin_phone
+       FROM candidates c
+       LEFT JOIN admins a ON a.id = c.admin_id
+       WHERE ${filterConfig.whereClause}
+       ORDER BY c.created_at DESC, c.id DESC`,
+      filterConfig.values
+    );
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('All Profiles');
+
+    sheet.columns = [
+      { header: 'Name', key: 'full_name' },
+      { header: 'Recruiter', key: 'admin_name' },
+      { header: 'Job Title', key: 'job_title' },
+      { header: 'Job Role', key: 'job_role' },
+      { header: 'Phone', key: 'phone' },
+      { header: 'Email', key: 'email' },
+      { header: 'Experience', key: 'experience' },
+      { header: 'Location', key: 'location' },
+      { header: 'Status', key: 'status' },
+      { header: 'Work Preference', key: 'work_preference' },
+      { header: 'LinkedIn', key: 'linkedin_url' },
+      { header: 'Created At', key: 'created_at' }
+    ];
+
+    result.rows.forEach((row) => sheet.addRow(row));
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${buildExportFilename('profiletrackhub-all-profiles', dateRange, 'xlsx')}"`
+    );
+
+    await createNotification({
+      userId: req.user.id,
+      roleScope: 'SUPER_ADMIN',
+      actorId: req.user.id,
+      title: 'Export completed',
+      message: `Profiles export completed successfully in Excel format with ${result.rows.length} record(s).`,
+      type: NOTIFICATION_TYPES.EXPORT_SUCCESS,
+      entityType: 'export'
+    });
+
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (error) {
+    console.error('superAdmin.exportProfilesExcel error:', error);
+    await createNotification({
+      userId: req.user?.id || null,
+      roleScope: 'SUPER_ADMIN',
+      actorId: req.user?.id || null,
+      title: 'Export failed',
+      message: 'Profiles export to Excel could not be completed.',
+      type: NOTIFICATION_TYPES.EXPORT_FAILED,
+      entityType: 'export'
+    });
+    res.status(500).json({ error: 'Failed to export profiles' });
   }
 };
 

@@ -131,6 +131,7 @@ export default function Layout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { isBusy, navigateWithLoading, runWithLoading } = useLoading();
+  const headerRef = useRef(null);
   const notificationMenuRef = useRef(null);
   const profileMenuRef = useRef(null);
   const searchMenuRef = useRef(null);
@@ -162,10 +163,22 @@ export default function Layout({ children }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [mobileDropdownTop, setMobileDropdownTop] = useState(76);
 
   useEffect(() => {
     setProfile(getCurrentAdmin());
   }, [location.pathname]);
+
+  useEffect(() => {
+    const syncMobileDropdownTop = () => {
+      const nextTop = Math.round((headerRef.current?.getBoundingClientRect().bottom || 64) + 8);
+      setMobileDropdownTop(nextTop);
+    };
+
+    syncMobileDropdownTop();
+    window.addEventListener('resize', syncMobileDropdownTop);
+    return () => window.removeEventListener('resize', syncMobileDropdownTop);
+  }, []);
 
   useEffect(() => {
     const onResize = () => {
@@ -314,6 +327,7 @@ export default function Layout({ children }) {
   const profileRoute = '/admin/profile';
   const settingsRoute = '/admin/settings';
   const homeRoute = profile?.role === 'super_admin' ? '/super-admin/dashboard' : '/admin/dashboard';
+  const changePasswordRoute = `${settingsRoute}#change-password`;
   const searchSections = [
     { key: 'jobs', label: 'Jobs' },
     { key: 'profiles', label: 'Profiles' },
@@ -358,6 +372,16 @@ export default function Layout({ children }) {
     event.preventDefault();
     navigateWithLoading(to, { message });
   };
+
+  const mobileDropdownStyle = isMobileSidebar
+    ? {
+        left: 'auto',
+        position: 'fixed',
+        right: '12px',
+        top: `${mobileDropdownTop}px`,
+        zIndex: 9999
+      }
+    : undefined;
 
   return (
     <div className={`d-flex app-container app-shell ${profile?.role === 'super_admin' ? 'role-super-admin' : 'role-admin'}`}>
@@ -431,7 +455,7 @@ export default function Layout({ children }) {
       </aside>
 
       <main className="flex-grow-1 app-main d-flex flex-column">
-        <header className="header app-header">
+        <header className="header app-header" ref={headerRef}>
           <div className="header-left-group">
             <button className="header-icon-btn" onClick={toggleSidebar} type="button">
               <Menu size={20} />
@@ -533,7 +557,10 @@ export default function Layout({ children }) {
             <div className="notification-wrap" ref={notificationMenuRef}>
               <button
                 className="header-icon-btn header-tool-btn"
-                onClick={() => setNotificationsOpen((value) => !value)}
+                onClick={() => {
+                  setProfileMenuOpen(false);
+                  setNotificationsOpen((value) => !value);
+                }}
                 type="button"
               >
                 <Bell size={18} />
@@ -541,7 +568,15 @@ export default function Layout({ children }) {
               {unreadCount > 0 ? <span className="notification-badge">{unreadCount}</span> : null}
 
               {notificationsOpen ? (
-                <div className="notifications-dropdown glass-card">
+                <div
+                  className="notifications-dropdown glass-card"
+                  style={isMobileSidebar ? {
+                    ...mobileDropdownStyle,
+                    maxHeight: '70vh',
+                    overflowY: 'auto',
+                    width: 'calc(100vw - 24px)'
+                  } : undefined}
+                >
                   <div className="notifications-dropdown-head">
                     <div>
                       <strong>Notifications</strong>
@@ -587,7 +622,7 @@ export default function Layout({ children }) {
                       })
                     ) : (
                       <div className="notifications-empty-state">
-                        <p>No notifications yet.</p>
+                        <p>No notifications yet</p>
                       </div>
                     )}
                   </div>
@@ -603,7 +638,14 @@ export default function Layout({ children }) {
             </div>
 
             <div className="header-profile-dropdown" ref={profileMenuRef}>
-              <button className="header-admin profile-nav-btn" onClick={() => setProfileMenuOpen((value) => !value)} type="button">
+              <button
+                className="header-admin profile-nav-btn"
+                onClick={() => {
+                  setNotificationsOpen(false);
+                  setProfileMenuOpen((value) => !value);
+                }}
+                type="button"
+              >
                 {profile?.photo_url ? (
                   <img alt={profile.name || 'Recruiter'} className="header-avatar-image" src={profile.photo_url} />
                 ) : (
@@ -619,7 +661,15 @@ export default function Layout({ children }) {
               </button>
 
               {profileMenuOpen ? (
-                <div className="header-profile-menu">
+                <div
+                  className="header-profile-menu"
+                  style={isMobileSidebar ? {
+                    ...mobileDropdownStyle,
+                    maxWidth: '320px',
+                    overflowY: 'auto',
+                    width: 'calc(100vw - 24px)'
+                  } : undefined}
+                >
                   <button className="header-profile-menu-item" disabled={isBusy} onClick={() => navigateWithLoading(profileRoute)} type="button">
                     <UserRoundCog size={16} />
                     <span>Profile</span>
@@ -627,6 +677,10 @@ export default function Layout({ children }) {
                   <button className="header-profile-menu-item" disabled={isBusy} onClick={() => navigateWithLoading(settingsRoute)} type="button">
                     <Settings size={16} />
                     <span>Settings</span>
+                  </button>
+                  <button className="header-profile-menu-item" disabled={isBusy} onClick={() => navigateWithLoading(changePasswordRoute)} type="button">
+                    <ShieldCheck size={16} />
+                    <span>Change Password</span>
                   </button>
                   <button className="header-profile-menu-item danger" onClick={handleLogout} type="button">
                     <LogOut size={16} />

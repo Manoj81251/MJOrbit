@@ -136,7 +136,7 @@ export default function SettingsPage() {
       </div>
 
       <div className="settings-grid">
-        <div className="reference-panel">
+        <div className="reference-panel" id="change-password">
           <div className="settings-card-header">
             <div className="settings-card-icon tone-blue">
               <KeyRound size={18} />

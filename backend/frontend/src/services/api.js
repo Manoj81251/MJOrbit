@@ -8,6 +8,25 @@ const API = axios.create({
   baseURL: getApiRootUrl()
 });
 
+function getDownloadFilename(headers, fallbackFileName) {
+  const disposition = headers?.['content-disposition'] || headers?.['Content-Disposition'] || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  return match?.[1] || fallbackFileName;
+}
+
+function downloadBlobResponse(response, fallbackFileName, type) {
+  const blob = new Blob([response.data], { type });
+  const downloadUrl = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = downloadUrl;
+  link.download = getDownloadFilename(response.headers, fallbackFileName);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(downloadUrl);
+}
+
 API.interceptors.request.use((config) => {
   if (!config?.meta?.skipGlobalLoading) {
     beginRequestLoading();
@@ -81,15 +100,7 @@ export const exportAdminProfilesCsv = async (params = {}) => {
     responseType: 'blob'
   });
 
-  const blob = new Blob([response.data], { type: 'text/csv;charset=utf-8;' });
-  const downloadUrl = window.URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = downloadUrl;
-  link.download = 'admin-profiles.csv';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(downloadUrl);
+  downloadBlobResponse(response, 'admin-profiles.csv', 'text/csv;charset=utf-8;');
 };
 export const exportAdminProfilesExcel = async (params = {}) => {
   const response = await API.get('/admin/profiles/export-excel', {
@@ -97,17 +108,11 @@ export const exportAdminProfilesExcel = async (params = {}) => {
     responseType: 'blob'
   });
 
-  const blob = new Blob([response.data], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  });
-  const downloadUrl = window.URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = downloadUrl;
-  link.download = 'admin-profiles.xlsx';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(downloadUrl);
+  downloadBlobResponse(
+    response,
+    'admin-profiles.xlsx',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
 };
 export const getNotifications = (params = {}, config = {}) => API.get('/notifications', {
   ...config,
@@ -139,6 +144,18 @@ export const updateAdminRole = (id, role) => API.patch(`/admins/${id}/role`, { r
 export const resetAdminPassword = (id) => API.post(`/super-admin/admins/${id}/reset-password`);
 export const getSuperAdminJobs = () => API.get('/super-admin/jobs');
 export const getSuperAdminProfiles = () => API.get('/super-admin/profiles');
+export const exportSuperAdminProfilesExcel = async (params = {}) => {
+  const response = await API.get('/super-admin/profiles/export-excel', {
+    params,
+    responseType: 'blob'
+  });
+
+  downloadBlobResponse(
+    response,
+    'profiletrackhub-all-profiles.xlsx',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
+};
 export const getSuperAdminProfileById = (id) => API.get(`/super-admin/profiles/${id}`);
 export const updateSuperAdminProfileResume = (id, formData) =>
   API.put(`/super-admin/profiles/${id}/resume`, formData, {
