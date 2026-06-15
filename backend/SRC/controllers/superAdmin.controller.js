@@ -45,19 +45,20 @@ function buildRecruiterEmail(name = '', phone = '') {
   return `${normalizedName || 'recruiter'}${normalizedPhone ? `.${normalizedPhone}` : ''}@profiletrackhub.com`;
 }
 
-exports.getDashboard = async (_req, res) => {
+exports.getDashboard = async (req, res) => {
   try {
     const [totals, recentJobs, recentProfiles, adminJobCounts, adminProfileCounts, latestHelpRequests] = await Promise.all([
       pool.query(
         `SELECT
-           COUNT(*) FILTER (WHERE role = 'admin')::int AS total_admins,
+           COUNT(*)::int AS total_admins,
            (SELECT COUNT(*)::int
             FROM jobs j
             INNER JOIN admins creator ON creator.id = j.admin_id
-            WHERE creator.role = 'admin') AS total_jobs,
+            WHERE creator.role = 'admin' OR creator.id = $1) AS total_jobs,
            (SELECT COUNT(*)::int FROM candidates) AS total_profiles,
            (SELECT COUNT(*)::int FROM help_requests) AS total_help_requests
-         FROM admins`
+         FROM admins`,
+        [req.user.id]
       ),
       pool.query(
         `SELECT j.id, j.job_title, j.location, j.status, j.created_at, a.name AS admin_name,
@@ -69,9 +70,10 @@ exports.getDashboard = async (_req, res) => {
          LEFT JOIN admins a ON a.id = j.admin_id
          LEFT JOIN job_roles jr
            ON LOWER(COALESCE(NULLIF(TRIM(j.job_role), ''), 'General')) = LOWER(jr.role_name)
-         WHERE a.role = 'admin'
+         WHERE a.role = 'admin' OR a.id = $1
          ORDER BY j.created_at DESC
-         LIMIT 5`
+         LIMIT 5`,
+        [req.user.id]
       ),
       pool.query(
         `SELECT c.id, c.full_name, c.job_title, c.status, c.created_at, a.name AS admin_name
@@ -84,9 +86,10 @@ exports.getDashboard = async (_req, res) => {
         `SELECT a.id, a.name, COUNT(j.id)::int AS total_jobs
          FROM admins a
          LEFT JOIN jobs j ON j.admin_id = a.id
-         WHERE a.role = 'admin'
+         WHERE a.role = 'admin' OR a.id = $1
          GROUP BY a.id
-         ORDER BY total_jobs DESC, a.name ASC`
+         ORDER BY total_jobs DESC, a.name ASC`,
+        [req.user.id]
       ),
       pool.query(
         `SELECT a.id, a.name, COUNT(c.id)::int AS total_profiles
@@ -321,7 +324,7 @@ exports.resetPassword = async (req, res) => {
   }
 };
 
-exports.getJobs = async (_req, res) => {
+exports.getJobs = async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT j.*, a.name AS admin_name, a.phone AS admin_phone,
@@ -333,8 +336,9 @@ exports.getJobs = async (_req, res) => {
        LEFT JOIN admins a ON a.id = j.admin_id
        LEFT JOIN job_roles jr
          ON LOWER(COALESCE(NULLIF(TRIM(j.job_role), ''), 'General')) = LOWER(jr.role_name)
-       WHERE a.role = 'admin'
-       ORDER BY j.updated_at DESC, j.id DESC`
+       WHERE a.role = 'admin' OR a.id = $1
+       ORDER BY j.updated_at DESC, j.id DESC`,
+      [req.user.id]
     );
 
     res.json(result.rows);

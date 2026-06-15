@@ -10,6 +10,7 @@ const jobRoutes = require('./routes/job.routes');
 const jobRoleRoutes = require('./routes/jobRole.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const publicRoutes = require('./routes/public.routes');
+const searchRoutes = require('./routes/search.routes');
 const superAdminRoutes = require('./routes/super-admin.routes');
 
 const app = express();
@@ -32,6 +33,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/admins', adminRoleRoutes);
 app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/public', publicRoutes);
+app.use('/api/search', searchRoutes);
 app.use('/api', jobRoutes);
 app.use('/api/candidates', candidateRoutes);
 

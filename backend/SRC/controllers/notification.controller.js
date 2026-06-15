@@ -1,5 +1,20 @@
 const pool = require('../config/db');
-const { buildNotificationsQuery } = require('../services/notification.service');
+const {
+  NOTIFICATION_TYPES,
+  buildNotificationsQuery,
+  buildScopeClause,
+  createNotificationsForUsers
+} = require('../services/notification.service');
+
+function buildScopedNotificationByIdClause(user, notificationId) {
+  const { clause, values } = buildScopeClause(user);
+  values.push(Number.parseInt(notificationId, 10));
+
+  return {
+    whereClause: `${clause} AND n.id = $${values.length}`,
+    values
+  };
+}
 
 exports.getNotifications = async (req, res) => {
   try {
@@ -59,18 +74,19 @@ exports.getUnreadCount = async (req, res) => {
 
 exports.markNotificationRead = async (req, res) => {
   try {
-    const scopeClause = req.user.role === 'super_admin' ? '' : ' AND user_id = $2';
-    const values = req.user.role === 'super_admin'
-      ? [req.params.id]
-      : [req.params.id, req.user.id];
+    const scope = buildScopedNotificationByIdClause(req.user, req.params.id);
 
     const result = await pool.query(
       `UPDATE notifications
        SET is_read = true,
            updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1${scopeClause}
+       WHERE id IN (
+         SELECT n.id
+         FROM notifications n
+         WHERE ${scope.whereClause}
+       )
        RETURNING *`,
-      values
+      scope.values
     );
 
     if (!result.rows[0]) {
@@ -86,15 +102,18 @@ exports.markNotificationRead = async (req, res) => {
 
 exports.markAllNotificationsRead = async (req, res) => {
   try {
-    const scopeClause = req.user.role === 'super_admin' ? '' : 'WHERE user_id = $1';
-    const values = req.user.role === 'super_admin' ? [] : [req.user.id];
+    const scope = buildScopeClause(req.user);
 
     await pool.query(
       `UPDATE notifications
        SET is_read = true,
            updated_at = CURRENT_TIMESTAMP
-       ${scopeClause}`,
-      values
+       WHERE id IN (
+         SELECT n.id
+         FROM notifications n
+         WHERE ${scope.clause}
+       )`,
+      scope.values
     );
 
     res.json({ success: true });
@@ -106,16 +125,17 @@ exports.markAllNotificationsRead = async (req, res) => {
 
 exports.deleteNotification = async (req, res) => {
   try {
-    const scopeClause = req.user.role === 'super_admin' ? '' : ' AND user_id = $2';
-    const values = req.user.role === 'super_admin'
-      ? [req.params.id]
-      : [req.params.id, req.user.id];
+    const scope = buildScopedNotificationByIdClause(req.user, req.params.id);
 
     const result = await pool.query(
       `DELETE FROM notifications
-       WHERE id = $1${scopeClause}
+       WHERE id IN (
+         SELECT n.id
+         FROM notifications n
+         WHERE ${scope.whereClause}
+       )
        RETURNING id`,
-      values
+      scope.values
     );
 
     if (!result.rows[0]) {
@@ -131,18 +151,134 @@ exports.deleteNotification = async (req, res) => {
 
 exports.clearReadNotifications = async (req, res) => {
   try {
-    const scopeClause = req.user.role === 'super_admin' ? '' : ' AND user_id = $1';
-    const values = req.user.role === 'super_admin' ? [] : [req.user.id];
+    const scope = buildScopeClause(req.user);
 
     await pool.query(
       `DELETE FROM notifications
-       WHERE is_read = true${scopeClause}`,
-      values
+       WHERE id IN (
+         SELECT n.id
+         FROM notifications n
+         WHERE ${scope.clause}
+           AND n.is_read = true
+       )`,
+      scope.values
     );
 
     res.json({ success: true });
   } catch (error) {
     console.error('clearReadNotifications error:', error);
     res.status(500).json({ error: 'Failed to clear read notifications' });
+  }
+};
+
+exports.getNotificationRecipients = async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, name, email, phone, role, status
+       FROM admins
+       WHERE status = 'active'
+       ORDER BY
+         CASE WHEN role = 'super_admin' THEN 0 ELSE 1 END,
+         name ASC,
+         id ASC`
+    );
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error('getNotificationRecipients error:', error);
+    res.status(500).json({ error: 'Failed to load notification recipients' });
+  }
+};
+
+exports.sendNotification = async (req, res) => {
+  try {
+    if (req.user.role !== 'super_admin') {
+      return res.status(403).json({ error: 'Only super admins can send notifications' });
+    }
+
+    const title = req.body.title?.trim() || '';
+    const message = req.body.message?.trim() || '';
+    const targetType = req.body.targetType?.trim() || '';
+    const targetUserId = Number.parseInt(req.body.targetUserId, 10);
+
+    if (!title || !message) {
+      return res.status(400).json({ error: 'Title and message are required' });
+    }
+
+    let recipientsResult;
+    let roleScope = 'SUPER_ADMIN';
+
+    if (targetType === 'specific_user') {
+      if (!Number.isInteger(targetUserId)) {
+        return res.status(400).json({ error: 'A valid recipient is required' });
+      }
+
+      recipientsResult = await pool.query(
+        `SELECT id, role
+         FROM admins
+         WHERE id = $1
+           AND status = 'active'
+         LIMIT 1`,
+        [targetUserId]
+      );
+
+      if (!recipientsResult.rows[0]) {
+        return res.status(404).json({ error: 'Recipient not found' });
+      }
+
+      roleScope = recipientsResult.rows[0].role === 'super_admin' ? 'SUPER_ADMIN' : 'ADMIN';
+    } else if (targetType === 'all_recruiters') {
+      recipientsResult = await pool.query(
+        `SELECT id
+         FROM admins
+         WHERE role = 'admin'
+           AND status = 'active'
+         ORDER BY id ASC`
+      );
+      roleScope = 'ADMIN';
+    } else if (targetType === 'all_super_admins') {
+      recipientsResult = await pool.query(
+        `SELECT id
+         FROM admins
+         WHERE role = 'super_admin'
+           AND status = 'active'
+         ORDER BY id ASC`
+      );
+      roleScope = 'SUPER_ADMIN';
+    } else if (targetType === 'all_users') {
+      recipientsResult = await pool.query(
+        `SELECT id
+         FROM admins
+         WHERE status = 'active'
+         ORDER BY id ASC`
+      );
+      roleScope = 'ADMIN';
+    } else {
+      return res.status(400).json({ error: 'Unsupported notification target' });
+    }
+
+    const recipientIds = (recipientsResult.rows || []).map((row) => row.id);
+
+    if (!recipientIds.length) {
+      return res.status(400).json({ error: 'No recipients available for the selected target' });
+    }
+
+    const notifications = await createNotificationsForUsers({
+      actorId: req.user.id,
+      title,
+      message,
+      type: NOTIFICATION_TYPES.SYSTEM,
+      entityType: 'notification',
+      userIds: recipientIds,
+      roleScope
+    });
+
+    res.status(201).json({
+      success: true,
+      count: notifications.length
+    });
+  } catch (error) {
+    console.error('sendNotification error:', error);
+    res.status(500).json({ error: 'Failed to send notification' });
   }
 };

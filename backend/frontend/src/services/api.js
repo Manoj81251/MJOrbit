@@ -116,10 +116,16 @@ export const getNotifications = (params = {}, config = {}) => API.get('/notifica
 export const getUnreadNotificationsCount = () => API.get('/notifications/unread-count', {
   meta: { skipGlobalLoading: true }
 });
+export const getNotificationRecipients = () => API.get('/notifications/recipients');
+export const sendNotification = (payload) => API.post('/notifications', payload);
 export const markNotificationRead = (id) => API.patch(`/notifications/${id}/read`);
 export const markAllNotificationsRead = () => API.patch('/notifications/mark-all-read');
 export const deleteNotification = (id) => API.delete(`/notifications/${id}`);
 export const clearReadNotifications = () => API.delete('/notifications/clear-read');
+export const globalSearch = (q) => API.get('/search/global', {
+  params: { q },
+  meta: { skipGlobalLoading: true }
+});
 export const getHelpRequests = () => API.get('/help-requests');
 export const createHelpRequest = (payload) => API.post('/help-requests', payload);
 export const updateHelpRequestStatus = (id, status) =>

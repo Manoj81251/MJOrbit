@@ -26,6 +26,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AppFooter from './AppFooter';
 import { useLoading } from './LoadingProvider';
 import {
+  globalSearch as searchWorkspace,
   getNotifications,
   getSessionProfile,
   getUnreadNotificationsCount,
@@ -106,12 +107,33 @@ function formatNotificationTime(value) {
   }).format(new Date(value));
 }
 
+function getSearchResultIcon(sectionKey) {
+  if (sectionKey === 'jobs') {
+    return BriefcaseBusiness;
+  }
+
+  if (sectionKey === 'profiles') {
+    return Users;
+  }
+
+  if (sectionKey === 'users') {
+    return UserRoundCog;
+  }
+
+  if (sectionKey === 'helpRequests') {
+    return HelpCircle;
+  }
+
+  return Search;
+}
+
 export default function Layout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { isBusy, navigateWithLoading, runWithLoading } = useLoading();
   const notificationMenuRef = useRef(null);
   const profileMenuRef = useRef(null);
+  const searchMenuRef = useRef(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     if (typeof window === 'undefined') {
       return true;
@@ -130,6 +152,14 @@ export default function Layout({ children }) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
+  const [searchResults, setSearchResults] = useState({
+    jobs: [],
+    profiles: [],
+    users: [],
+    helpRequests: []
+  });
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -140,8 +170,19 @@ export default function Layout({ children }) {
   useEffect(() => {
     const onResize = () => {
       const mobile = window.innerWidth <= 991;
-      setIsMobileSidebar(mobile);
-      setSidebarOpen(!mobile);
+      setIsMobileSidebar((previousMobile) => {
+        if (mobile !== previousMobile) {
+          setSidebarOpen(!mobile);
+        }
+
+        return mobile;
+      });
+
+      if (mobile) {
+        setProfileMenuOpen(false);
+        setNotificationsOpen(false);
+        setSearchOpen(false);
+      }
     };
 
     window.addEventListener('resize', onResize);
@@ -199,11 +240,51 @@ export default function Layout({ children }) {
   useEffect(() => {
     setProfileMenuOpen(false);
     setNotificationsOpen(false);
+    setSearchOpen(false);
 
     if (isMobileSidebar) {
       setSidebarOpen(false);
     }
   }, [isMobileSidebar, location.pathname]);
+
+  useEffect(() => {
+    const query = globalSearch.trim();
+
+    if (query.length < 2) {
+      setSearchLoading(false);
+      setSearchResults({
+        jobs: [],
+        profiles: [],
+        users: [],
+        helpRequests: []
+      });
+      return undefined;
+    }
+
+    setSearchLoading(true);
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const response = await searchWorkspace(query);
+        setSearchResults(response.data?.results || {
+          jobs: [],
+          profiles: [],
+          users: [],
+          helpRequests: []
+        });
+      } catch (_error) {
+        setSearchResults({
+          jobs: [],
+          profiles: [],
+          users: [],
+          helpRequests: []
+        });
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 300);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [globalSearch]);
 
   useEffect(() => {
     function handleOutsideClick(event) {
@@ -213,6 +294,10 @@ export default function Layout({ children }) {
 
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
         setProfileMenuOpen(false);
+      }
+
+      if (searchMenuRef.current && !searchMenuRef.current.contains(event.target)) {
+        setSearchOpen(false);
       }
     }
 
@@ -229,6 +314,16 @@ export default function Layout({ children }) {
   const profileRoute = '/admin/profile';
   const settingsRoute = '/admin/settings';
   const homeRoute = profile?.role === 'super_admin' ? '/super-admin/dashboard' : '/admin/dashboard';
+  const searchSections = [
+    { key: 'jobs', label: 'Jobs' },
+    { key: 'profiles', label: 'Profiles' },
+    { key: 'users', label: profile?.role === 'super_admin' ? 'Users' : 'Users', hidden: profile?.role !== 'super_admin' },
+    { key: 'helpRequests', label: 'Help Requests', hidden: profile?.role !== 'super_admin' }
+  ].filter((section) => !section.hidden);
+  const totalSearchResults = searchSections.reduce(
+    (count, section) => count + (searchResults[section.key]?.length || 0),
+    0
+  );
 
   const handleLogout = async () => {
     try {
@@ -315,7 +410,12 @@ export default function Layout({ children }) {
           ))}
         </nav>
 
-        <div className={`sidebar-admin-card ${sidebarOpen ? '' : 'collapsed'}`}>
+        <button
+          className={`sidebar-admin-card sidebar-admin-button ${sidebarOpen ? '' : 'collapsed'}`}
+          disabled={isBusy}
+          onClick={() => navigateWithLoading(profileRoute)}
+          type="button"
+        >
           {profile?.photo_url ? (
             <img alt={profile.name || 'Recruiter'} className="sidebar-admin-avatar-image" src={profile.photo_url} />
           ) : (
@@ -327,7 +427,7 @@ export default function Layout({ children }) {
               {profile?.role === 'super_admin' ? 'Super Admin' : 'Recruiter'}
             </div>
           </div>
-        </div>
+        </button>
       </aside>
 
       <main className="flex-grow-1 app-main d-flex flex-column">
@@ -349,15 +449,84 @@ export default function Layout({ children }) {
           </div>
 
           <div className="header-search-shell">
-            <Search className="header-search-icon" size={16} />
-            <input
-              aria-label="Global search"
-              className="header-search-input"
-              placeholder="Search jobs, candidates, recruiters, or pages"
-              type="text"
-              value={globalSearch}
-              onChange={(event) => setGlobalSearch(event.target.value)}
-            />
+            <div className="header-search-wrap" ref={searchMenuRef}>
+              <Search className="header-search-icon" size={16} />
+              <input
+                aria-label="Global search"
+                className="header-search-input"
+                placeholder="Search jobs, candidates, recruiters, or pages"
+                type="text"
+                value={globalSearch}
+                onChange={(event) => {
+                  setGlobalSearch(event.target.value);
+                  setSearchOpen(true);
+                }}
+                onFocus={() => setSearchOpen(true)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    setSearchOpen(false);
+                  }
+
+                  if (event.key === 'Enter' && totalSearchResults > 0) {
+                    const firstSection = searchSections.find((section) => (searchResults[section.key] || []).length);
+                    const firstResult = firstSection ? searchResults[firstSection.key][0] : null;
+
+                    if (firstResult?.route) {
+                      event.preventDefault();
+                      setSearchOpen(false);
+                      navigateWithLoading(firstResult.route, { message: 'Please wait...' });
+                    }
+                  }
+                }}
+              />
+
+              {searchOpen && globalSearch.trim().length >= 2 ? (
+                <div className="header-search-dropdown glass-card">
+                  {searchLoading ? (
+                    <div className="header-search-empty">Please wait...</div>
+                  ) : totalSearchResults === 0 ? (
+                    <div className="header-search-empty">No results found</div>
+                  ) : (
+                    <div className="header-search-results">
+                      {searchSections.map((section) => {
+                        const items = searchResults[section.key] || [];
+
+                        if (!items.length) {
+                          return null;
+                        }
+
+                        const SectionIcon = getSearchResultIcon(section.key);
+
+                        return (
+                          <div className="header-search-section" key={section.key}>
+                            <div className="header-search-section-title">
+                              <SectionIcon size={15} />
+                              <span>{section.label}</span>
+                            </div>
+
+                            {items.map((item) => (
+                              <button
+                                className="header-search-result"
+                                key={`${section.key}-${item.id}`}
+                                onClick={() => {
+                                  setSearchOpen(false);
+                                  navigateWithLoading(item.route, { message: 'Please wait...' });
+                                }}
+                                type="button"
+                              >
+                                <div className="header-search-result-title">{item.title}</div>
+                                <div className="header-search-result-subtitle">{item.subtitle}</div>
+                                {item.meta ? <div className="header-search-result-meta">{item.meta}</div> : null}
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <div className="header-right-group">

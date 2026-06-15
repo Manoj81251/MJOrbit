@@ -5,18 +5,17 @@ import {
   HelpCircle,
   Link2,
   Plus,
-  ShieldCheck,
   UserRoundCog,
   Users
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
+import { useLoading } from '../../components/LoadingProvider';
 import { getSuperAdminDashboard, getSuperAdminProfiles } from '../../services/api';
 import { downloadCsv, downloadWorkbook } from '../../services/exportExcel';
 
 export default function SuperAdminDashboard() {
-  const navigate = useNavigate();
+  const { navigateWithLoading } = useLoading();
   const [exporting, setExporting] = useState(false);
   const [dashboard, setDashboard] = useState({
     counts: { total_admins: 0, total_jobs: 0, total_profiles: 0, total_help_requests: 0 },
@@ -64,11 +63,10 @@ export default function SuperAdminDashboard() {
   };
 
   const cards = [
-    { label: 'Total Recruiters', value: dashboard.counts.total_admins || 0, icon: UserRoundCog, tone: 'blue' },
-    { label: 'Total Jobs', value: dashboard.counts.total_jobs || 0, icon: BriefcaseBusiness, tone: 'green' },
-    { label: 'Total Profiles', value: dashboard.counts.total_profiles || 0, icon: Users, tone: 'amber' },
-    { label: 'Help Requests', value: dashboard.counts.total_help_requests || 0, icon: HelpCircle, tone: 'purple' },
-    { label: 'Control Level', value: 'Full', icon: ShieldCheck, tone: 'blue' }
+    { label: 'Total Recruiters', value: dashboard.counts.total_admins || 0, icon: UserRoundCog, tone: 'blue', route: '/super-admin/admins' },
+    { label: 'Total Jobs', value: dashboard.counts.total_jobs || 0, icon: BriefcaseBusiness, tone: 'green', route: '/super-admin/jobs' },
+    { label: 'Total Profiles', value: dashboard.counts.total_profiles || 0, icon: Users, tone: 'amber', route: '/super-admin/profiles' },
+    { label: 'Help Requests', value: dashboard.counts.total_help_requests || 0, icon: HelpCircle, tone: 'purple', route: '/help-center' }
   ];
 
   return (
@@ -83,11 +81,11 @@ export default function SuperAdminDashboard() {
         </div>
 
         <div className="dashboard-actions">
-          <button className="dashboard-action-btn primary" onClick={() => navigate('/admin/jobs/create')} type="button">
+          <button className="dashboard-action-btn primary" onClick={() => navigateWithLoading('/admin/jobs/create')} type="button">
             <Plus size={16} />
             <span>Add Job</span>
           </button>
-          <button className="dashboard-action-btn success" onClick={() => navigate('/super-admin/public-links')} type="button">
+          <button className="dashboard-action-btn success" onClick={() => navigateWithLoading('/super-admin/public-links')} type="button">
             <Link2 size={16} />
             <span>Create Job Link</span>
           </button>
@@ -106,7 +104,7 @@ export default function SuperAdminDashboard() {
         {cards.map((card) => {
           const Icon = card.icon;
           return (
-            <div className="reference-stat-card" key={card.label}>
+            <button className="reference-stat-card stat-button" key={card.label} onClick={() => navigateWithLoading(card.route)} type="button">
               <div className={`reference-stat-icon tone-${card.tone}`}>
                 <Icon size={24} />
               </div>
@@ -114,7 +112,7 @@ export default function SuperAdminDashboard() {
                 <div className="reference-stat-label">{card.label}</div>
                 <div className="reference-stat-value">{card.value}</div>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

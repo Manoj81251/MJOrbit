@@ -5,8 +5,10 @@ import {
   clearReadNotifications,
   deleteNotification,
   getNotifications,
+  getNotificationRecipients,
   markAllNotificationsRead,
-  markNotificationRead
+  markNotificationRead,
+  sendNotification
 } from '../../services/api';
 import { getCurrentAdmin } from '../../services/authSession';
 
@@ -74,14 +76,24 @@ function formatNotificationTime(value) {
 
 export default function NotificationsPage() {
   const admin = getCurrentAdmin();
+  const isSuperAdmin = admin?.role === 'super_admin';
   const [activeFilter, setActiveFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [notifications, setNotifications] = useState([]);
+  const [recipients, setRecipients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [composeForm, setComposeForm] = useState({
+    targetType: 'specific_user',
+    targetUserId: '',
+    title: '',
+    message: ''
+  });
 
   const headerTitle = useMemo(
-    () => (admin?.role === 'super_admin' ? 'All Notifications' : 'My Notifications'),
+    () => (admin?.role === 'super_admin' ? 'Notifications' : 'My Notifications'),
     [admin?.role]
   );
 
@@ -101,6 +113,24 @@ export default function NotificationsPage() {
   useEffect(() => {
     loadNotifications();
   }, [activeFilter]);
+
+  useEffect(() => {
+    if (!isSuperAdmin) {
+      return undefined;
+    }
+
+    async function loadRecipients() {
+      try {
+        const response = await getNotificationRecipients();
+        setRecipients(response.data || []);
+      } catch (_error) {
+        setRecipients([]);
+      }
+    }
+
+    loadRecipients();
+    return undefined;
+  }, [isSuperAdmin]);
 
   const handleSearchSubmit = async (event) => {
     event.preventDefault();
@@ -149,6 +179,27 @@ export default function NotificationsPage() {
     }
   };
 
+  const handleSendNotification = async (event) => {
+    event.preventDefault();
+    setSending(true);
+    setNotice(null);
+
+    try {
+      await sendNotification(composeForm);
+      setComposeForm((current) => ({
+        ...current,
+        title: '',
+        message: ''
+      }));
+      setNotice({ type: 'success', message: 'Notification sent successfully.' });
+      await loadNotifications();
+    } catch (error) {
+      setNotice({ type: 'error', message: error?.response?.data?.error || 'Unable to send notification.' });
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
     <section className="notifications-page-shell d-grid gap-4">
       <div className="glass-card page-hero-card notifications-hero-card">
@@ -173,6 +224,91 @@ export default function NotificationsPage() {
           </div>
         </div>
       </div>
+
+      {isSuperAdmin ? (
+        <div className="glass-card notifications-toolbar-card">
+          <div className="saved-jobs-head">
+            <div>
+              <h5 className="section-title mb-1">Send Notification</h5>
+              <p className="section-copy mb-0">Send updates to one user, all recruiters, all super admins, or all users.</p>
+            </div>
+          </div>
+
+          {notice ? <div className={`inline-toast mt-3 ${notice.type === 'error' ? 'error' : 'success'}`}>{notice.message}</div> : null}
+
+          <form className="mt-3" onSubmit={handleSendNotification}>
+            <div className="row g-3">
+              <div className="col-12 col-md-4">
+                <label className="reference-label">Target</label>
+                <select
+                  className="form-select form-select-base"
+                  value={composeForm.targetType}
+                  onChange={(event) => setComposeForm((current) => ({
+                    ...current,
+                    targetType: event.target.value,
+                    targetUserId: ''
+                  }))}
+                >
+                  <option value="specific_user">Specific Recruiter/User</option>
+                  <option value="all_recruiters">All Recruiters</option>
+                  <option value="all_super_admins">All Super Admins</option>
+                  <option value="all_users">All Users</option>
+                </select>
+              </div>
+
+              {composeForm.targetType === 'specific_user' ? (
+                <div className="col-12 col-md-8">
+                  <label className="reference-label">Recipient</label>
+                  <select
+                    className="form-select form-select-base"
+                    value={composeForm.targetUserId}
+                    onChange={(event) => setComposeForm((current) => ({
+                      ...current,
+                      targetUserId: event.target.value
+                    }))}
+                  >
+                    <option value="">Select recipient</option>
+                    {recipients.map((recipient) => (
+                      <option key={recipient.id} value={recipient.id}>
+                        {recipient.name} ({recipient.role === 'super_admin' ? 'Super Admin' : 'Recruiter'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
+              <div className="col-12 col-md-6">
+                <label className="reference-label">Title</label>
+                <input
+                  className="form-control form-input"
+                  value={composeForm.title}
+                  onChange={(event) => setComposeForm((current) => ({
+                    ...current,
+                    title: event.target.value
+                  }))}
+                />
+              </div>
+
+              <div className="col-12">
+                <label className="reference-label">Message</label>
+                <textarea
+                  className="form-control form-textarea"
+                  rows="4"
+                  value={composeForm.message}
+                  onChange={(event) => setComposeForm((current) => ({
+                    ...current,
+                    message: event.target.value
+                  }))}
+                />
+              </div>
+            </div>
+
+            <button className="dashboard-action-btn primary mt-3" disabled={sending} type="submit">
+              <span>{sending ? 'Please wait...' : 'Send Notification'}</span>
+            </button>
+          </form>
+        </div>
+      ) : null}
 
       <div className="glass-card notifications-toolbar-card">
         <div className="notifications-toolbar">

@@ -37,11 +37,11 @@ const CATEGORY_TYPE_MAP = {
 };
 
 function buildScopeClause(user) {
-  if (user?.role === 'super_admin') {
-    return { clause: '1=1', values: [] };
-  }
-
-  return { clause: 'n.user_id = $1', values: [user.id] };
+  const normalizedRole = user?.role === 'super_admin' ? 'SUPER_ADMIN' : 'ADMIN';
+  return {
+    clause: '(n.user_id = $1 OR (n.user_id IS NULL AND n.role_scope = $2))',
+    values: [user.id, normalizedRole]
+  };
 }
 
 function buildNotificationsQuery(user, filters = {}) {
@@ -116,10 +116,79 @@ async function createNotification({
   }
 }
 
+async function createNotificationsForUsers({
+  actorId = null,
+  title,
+  message,
+  type = NOTIFICATION_TYPES.SYSTEM,
+  entityType = 'system',
+  entityId = null,
+  userIds = [],
+  roleScope = 'ADMIN'
+}) {
+  const normalizedUserIds = [...new Set(
+    userIds
+      .map((value) => Number.parseInt(value, 10))
+      .filter((value) => Number.isInteger(value) && value > 0)
+  )];
+
+  if (!normalizedUserIds.length) {
+    return [];
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO notifications (
+        user_id,
+        role_scope,
+        actor_id,
+        title,
+        message,
+        type,
+        entity_type,
+        entity_id,
+        is_read,
+        created_at,
+        updated_at
+      )
+      SELECT
+        target.user_id,
+        $2,
+        $3,
+        $4,
+        $5,
+        $6,
+        $7,
+        $8,
+        false,
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP
+      FROM UNNEST($1::int[]) AS target(user_id)
+      RETURNING *`,
+      [
+        normalizedUserIds,
+        roleScope,
+        actorId,
+        title,
+        message,
+        type,
+        entityType,
+        entityId
+      ]
+    );
+
+    return result.rows;
+  } catch (error) {
+    console.error('createNotificationsForUsers error:', error);
+    return [];
+  }
+}
+
 module.exports = {
   CATEGORY_TYPE_MAP,
   NOTIFICATION_TYPES,
   buildNotificationsQuery,
   buildScopeClause,
-  createNotification
+  createNotification,
+  createNotificationsForUsers
 };

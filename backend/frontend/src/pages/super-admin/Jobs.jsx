@@ -1,19 +1,28 @@
 import { BriefcaseBusiness, ExternalLink, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { getSuperAdminJobs } from '../../services/api';
 
 export default function SuperAdminJobs() {
+  const [searchParams] = useSearchParams();
   const [jobs, setJobs] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState({
-    search: '',
+    search: searchParams.get('search') || searchParams.get('q') || '',
     status: ''
   });
 
   useEffect(() => {
     async function loadJobs() {
-      const response = await getSuperAdminJobs();
-      setJobs(response.data || []);
+      setLoading(true);
+
+      try {
+        const response = await getSuperAdminJobs();
+        setJobs(response.data || []);
+      } finally {
+        setLoading(false);
+      }
     }
 
     loadJobs();
@@ -39,7 +48,7 @@ export default function SuperAdminJobs() {
       <div className="dashboard-heading-row">
         <div>
           <h1 className="dashboard-page-title">All Jobs</h1>
-          <p className="dashboard-page-copy mb-0">Review jobs created by every recruiter across the platform.</p>
+          <p className="dashboard-page-copy mb-0">Review your jobs plus recruiter-created jobs across the platform.</p>
         </div>
       </div>
 
@@ -105,7 +114,15 @@ export default function SuperAdminJobs() {
               </tr>
             </thead>
             <tbody>
-              {filteredJobs.map((job) => (
+              {loading ? (
+                <tr>
+                  <td className="text-center text-muted py-5" colSpan="7">
+                    Please wait...
+                  </td>
+                </tr>
+              ) : null}
+
+              {!loading && filteredJobs.map((job) => (
                 <tr key={job.id}>
                   <td className="fw-semibold">{job.job_title}</td>
                   <td>{job.job_role || 'General'}</td>
@@ -127,7 +144,7 @@ export default function SuperAdminJobs() {
                   </td>
                 </tr>
               ))}
-              {filteredJobs.length === 0 ? (
+              {!loading && filteredJobs.length === 0 ? (
                 <tr>
                   <td className="text-center text-muted py-5" colSpan="7">
                     No jobs matched your filters.
