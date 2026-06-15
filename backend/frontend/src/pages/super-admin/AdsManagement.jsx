@@ -26,10 +26,19 @@ export default function AdsManagement() {
   const [ads, setAds] = useState([]);
   const [form, setForm] = useState(initialForm);
   const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState(null);
 
   const loadAds = async () => {
-    const response = await getSuperAdminAds();
-    setAds(response.data || []);
+    try {
+      const response = await getSuperAdminAds();
+      setAds(response.data || []);
+    } catch (error) {
+      setAds([]);
+      setNotice({
+        type: 'error',
+        message: error?.response?.data?.error || 'Unable to load ads right now.'
+      });
+    }
   };
 
   useEffect(() => {
@@ -38,18 +47,35 @@ export default function AdsManagement() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+
+    if (!form.imageFile && !form.imageUrl.trim()) {
+      setNotice({
+        type: 'error',
+        message: 'Please upload an image or provide an image URL before saving the ad.'
+      });
+      return;
+    }
+
+    if (form.startDate && form.endDate && form.startDate > form.endDate) {
+      setNotice({
+        type: 'error',
+        message: 'End date must be on or after start date.'
+      });
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       const payload = new FormData();
       payload.append('title', form.title);
       payload.append('description', form.description);
-      payload.append('imageUrl', form.imageUrl);
+      payload.append('imageUrl', form.imageUrl.trim());
       payload.append('targetPage', form.targetPage);
       payload.append('status', form.status);
       payload.append('startDate', form.startDate);
       payload.append('endDate', form.endDate);
-      payload.append('linkUrl', form.linkUrl);
+      payload.append('linkUrl', form.linkUrl.trim());
 
       if (form.imageFile) {
         payload.append('imageFile', form.imageFile);
@@ -57,7 +83,16 @@ export default function AdsManagement() {
 
       await createSuperAdminAd(payload);
       setForm(initialForm);
+      setNotice({
+        type: 'success',
+        message: 'Ad saved successfully.'
+      });
       await loadAds();
+    } catch (error) {
+      setNotice({
+        type: 'error',
+        message: error?.response?.data?.error || 'Unable to save the ad right now.'
+      });
     } finally {
       setSubmitting(false);
     }
@@ -68,8 +103,19 @@ export default function AdsManagement() {
       return;
     }
 
-    await deleteSuperAdminAd(adId);
-    await loadAds();
+    try {
+      await deleteSuperAdminAd(adId);
+      setNotice({
+        type: 'success',
+        message: 'Ad deleted successfully.'
+      });
+      await loadAds();
+    } catch (error) {
+      setNotice({
+        type: 'error',
+        message: error?.response?.data?.error || 'Unable to delete the ad right now.'
+      });
+    }
   };
 
   return (
@@ -83,6 +129,8 @@ export default function AdsManagement() {
           </p>
         </div>
       </div>
+
+      {notice ? <div className={`inline-toast ${notice.type === 'error' ? 'error' : 'success'}`}>{notice.message}</div> : null}
 
       <div className="settings-grid ads-management-grid">
         <section className="reference-table-card">
