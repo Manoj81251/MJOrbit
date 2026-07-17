@@ -13,7 +13,7 @@ export default function AllUsers() {
       const response = await getSuperAdminProfiles();
       downloadCsv({
         rows: response.data || [],
-        fileName: 'profiletrackhub-all-profiles.csv'
+        fileName: 'mjorbit-all-profiles.csv'
       });
       return;
     }

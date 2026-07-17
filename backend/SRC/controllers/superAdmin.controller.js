@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const pool = require('../config/db');
+const { APP_NAME } = require('../config/mjorbit');
 const { NOTIFICATION_TYPES, createNotification } = require('../services/notification.service');
 const { ensureCandidateResumePreview, generateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
 const { deleteStoredFile, persistUploadedFileFromUrl } = require('../services/uploadedFile.service');
@@ -43,7 +44,7 @@ function buildRecruiterEmail(name = '', phone = '') {
     .replace(/^\.+|\.+$/g, '');
   const normalizedPhone = String(phone || '').replace(/\D+/g, '');
 
-  return `${normalizedName || 'recruiter'}${normalizedPhone ? `.${normalizedPhone}` : ''}@profiletrackhub.com`;
+  return `${normalizedName || 'recruiter'}${normalizedPhone ? `.${normalizedPhone}` : ''}@mjorbit.com`;
 }
 
 function buildSuperAdminProfileFilters(query = {}) {
@@ -465,7 +466,7 @@ exports.exportProfilesExcel = async (req, res) => {
     );
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${buildExportFilename('profiletrackhub-all-profiles', dateRange, 'xlsx')}"`
+      `attachment; filename="${buildExportFilename('mjorbit-all-profiles', dateRange, 'xlsx')}"`
     );
 
     await createNotification({

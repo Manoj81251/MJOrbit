@@ -1,7 +1,8 @@
 const listeners = new Set();
 
 const state = {
-  pendingRequests: 0
+  pendingRequests: 0,
+  currentMessage: ''
 };
 
 function emit() {
@@ -18,13 +19,19 @@ export function subscribeLoadingState(listener) {
   };
 }
 
-export function beginRequestLoading() {
+export function beginRequestLoading(message = '') {
   state.pendingRequests += 1;
+  if (message) {
+    state.currentMessage = message;
+  }
   emit();
 }
 
 export function endRequestLoading() {
   state.pendingRequests = Math.max(0, state.pendingRequests - 1);
+  if (state.pendingRequests === 0) {
+    state.currentMessage = '';
+  }
   emit();
 }
 

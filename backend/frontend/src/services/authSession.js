@@ -64,9 +64,23 @@ export function getToken() {
 }
 
 export function getCurrentAdmin() {
-  return normalizeAdmin(getSession()?.admin) || null;
+  return normalizeAdmin(getSession()?.admin) || normalizeAdmin(getSession()?.user) || null;
 }
 
 export function isAuthenticated() {
   return Boolean(getToken());
+}
+
+export function getDashboardRoute(target) {
+  const role = normalizeRole(typeof target === 'string' ? target : target?.role);
+
+  if (role === 'super_admin') {
+    return '/admin/dashboard';
+  }
+
+  if (role === 'admin') {
+    return '/dashboard';
+  }
+
+  return '/user/dashboard';
 }

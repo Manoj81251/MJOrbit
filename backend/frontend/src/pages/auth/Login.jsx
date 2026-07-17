@@ -1,36 +1,59 @@
-import { KeyRound, LifeBuoy, LockKeyhole, Phone } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, LifeBuoy, LockKeyhole, Mail } from 'lucide-react';
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 
 import AppFooter from '../../components/AppFooter';
+import { APP_NAME, APP_TAGLINE } from '../../config/brand';
 import { useLoading } from '../../components/LoadingProvider';
+import { useToast } from '../../components/ToastProvider';
 import { adminLogin, requestPassword } from '../../services/api';
-import { getCurrentAdmin, isAuthenticated } from '../../services/authSession';
+import { getCurrentAdmin, getDashboardRoute, isAuthenticated } from '../../services/authSession';
 
 export default function Login() {
   const navigate = useNavigate();
-  const { startRouteLoading } = useLoading();
+  const { startRouteLoading, runWithLoading } = useLoading();
+  const { showSuccessToast, showWarningToast } = useToast();
   const existingAdmin = getCurrentAdmin();
-  const [form, setForm] = useState({ phone: '', password: '' });
+  const [form, setForm] = useState({ email: '', password: '' });
   const [requestPhone, setRequestPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [requestLoading, setRequestLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState('');
+
+  document.title = `${APP_NAME} Login`;
 
   if (isAuthenticated() && existingAdmin) {
-    return <Navigate replace to={existingAdmin.role === 'super_admin' ? '/super-admin/dashboard' : '/admin/dashboard'} />;
+    return <Navigate replace to={getDashboardRoute(existingAdmin)} />;
   }
 
   const handleLogin = async (event) => {
     event.preventDefault();
     setLoading(true);
+    setLoginError('');
 
     try {
-      const response = await adminLogin(form);
-      const nextAdmin = response.data.admin;
+      const loginValue = form.email.trim();
+      const password = form.password;
+
+      if (!loginValue || !password) {
+        const message = 'Enter your email or phone and password.';
+        setLoginError(message);
+        showWarningToast(message);
+        return;
+      }
+
+      const payload = form.email.includes('@')
+        ? { email: loginValue, password }
+        : { phone: loginValue, password };
+      const response = await runWithLoading(() => adminLogin(payload), 'Please wait...');
+      const nextAdmin = response.data.admin || response.data.user;
       startRouteLoading('Please wait...');
-      navigate(nextAdmin.role === 'super_admin' ? '/super-admin/dashboard' : '/admin/dashboard');
+      navigate(getDashboardRoute(nextAdmin), { replace: true });
     } catch (error) {
-      alert(error?.response?.data?.error || 'Unable to login');
+      const message = error?.response?.data?.message || error?.response?.data?.error || 'Unable to login right now.';
+      setLoginError(message);
+      showWarningToast(message);
     } finally {
       setLoading(false);
     }
@@ -38,7 +61,7 @@ export default function Login() {
 
   const handlePasswordRequest = async () => {
     if (!requestPhone.trim()) {
-      alert('Enter your recruiter phone number first.');
+      showWarningToast('Enter your recruiter phone number first.');
       return;
     }
 
@@ -46,9 +69,7 @@ export default function Login() {
 
     try {
       const response = await requestPassword({ phone: requestPhone });
-      alert(response.data.message || 'Password request sent.');
-    } catch (error) {
-      alert(error?.response?.data?.error || 'Unable to send password request');
+      showSuccessToast(response.data.message || 'Password request sent.');
     } finally {
       setRequestLoading(false);
     }
@@ -59,38 +80,44 @@ export default function Login() {
       <div className="auth-page-card">
         <div className="auth-brand-mark">
           <div className="brand-mark">
-            <div className="brand-mark-dot" />
+            <span className="brand-mark-text">MJ</span>
           </div>
           <div>
-            <h1 className="auth-brand-title">ProfileTrackHub</h1>
-            <p className="auth-brand-copy mb-0">Secure recruiter access for hiring teams</p>
+            <h1 className="auth-brand-title">{APP_NAME}</h1>
+            <p className="auth-brand-copy mb-0">{APP_TAGLINE}</p>
           </div>
         </div>
 
         <div className="auth-copy-block">
           <div className="apply-page-kicker">
             <KeyRound size={16} />
-            Recruiter Login
+            Secure Login
           </div>
           <h2 className="auth-heading">Access your workspace</h2>
           <p className="auth-subcopy mb-0">
-            Candidates do not sign in here. Only super admins and recruiters created inside the system can access the dashboard.
+            Sign in with your email or phone. Candidate accounts and recruiter/admin accounts both use the same secure login flow.
           </p>
         </div>
 
         <form className="row g-3 mt-1" onSubmit={handleLogin}>
+          {loginError ? (
+            <div className="col-12">
+              <div className="alert alert-warning mb-0" role="alert">{loginError}</div>
+            </div>
+          ) : null}
+
           <div className="col-12">
-            <label className="apply-field-label">Phone number</label>
+            <label className="apply-field-label">Email or phone</label>
             <div className="input-group input-icon-left">
-              <Phone className="input-icon" size={18} />
+              <Mail className="input-icon" size={18} />
               <input
-                autoComplete="tel"
+                autoComplete="username"
                 className="form-control form-input"
-                placeholder="Enter recruiter phone number"
-                value={form.phone}
+                placeholder="Enter email or phone"
+                value={form.email}
                 onChange={(event) => {
                   const value = event.target.value;
-                  setForm({ ...form, phone: value });
+                  setForm({ ...form, email: value });
                   setRequestPhone(value);
                 }}
               />
@@ -99,22 +126,25 @@ export default function Login() {
 
           <div className="col-12">
             <label className="apply-field-label">Password</label>
-            <div className="input-group input-icon-left">
+            <div className="ai-provider-key-wrap">
               <LockKeyhole className="input-icon" size={18} />
               <input
                 autoComplete="current-password"
                 className="form-control form-input"
                 placeholder="Enter password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 value={form.password}
                 onChange={(event) => setForm({ ...form, password: event.target.value })}
               />
+              <button className="dashboard-action-btn white ai-provider-key-toggle" onClick={() => setShowPassword((current) => !current)} type="button">
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
             </div>
           </div>
 
           <div className="col-12 d-grid gap-3">
             <button className="apply-submit-btn" disabled={loading} type="submit">
-              {loading ? 'Please wait...' : 'Login to Dashboard'}
+              {loading ? 'Please wait, signing you in...' : 'Login to Dashboard'}
             </button>
 
             <button className="dashboard-action-btn white justify-content-center" disabled={requestLoading} onClick={handlePasswordRequest} type="button">
@@ -123,6 +153,12 @@ export default function Login() {
             </button>
           </div>
         </form>
+
+        <div className="auth-inline-links">
+          <Link to="/register">Create Account</Link>
+          <span>•</span>
+          <button className="text-link" onClick={handlePasswordRequest} type="button">Forgot password?</button>
+        </div>
       </div>
 
       <AppFooter />

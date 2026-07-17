@@ -1,11 +1,12 @@
 const pool = require('../config/db');
+const { APP_NAME } = require('../config/mjorbit');
 const { hashPassword } = require('../utils/auth');
 
 const DEFAULT_SUPER_ADMIN_PHONE = process.env.SUPER_ADMIN_PHONE || '9999999999';
 const DEFAULT_SUPER_ADMIN_NAME = process.env.SUPER_ADMIN_NAME || 'Super Admin';
 const DEFAULT_SUPER_ADMIN_PASSWORD = process.env.SUPER_ADMIN_PASSWORD?.trim() || '';
 const DEFAULT_SUPER_ADMIN_EMAIL = process.env.SUPER_ADMIN_EMAIL?.trim() || '';
-const DEFAULT_SUPER_ADMIN_FALLBACK_EMAIL = 'admin@profiletrackhub.com';
+const DEFAULT_SUPER_ADMIN_FALLBACK_EMAIL = 'admin@mjorbit.com';
 const DEFAULT_JOB_ROLES = [
   'General',
   'QA Analyst',
@@ -55,6 +56,29 @@ async function ensureCandidatesColumns() {
 
 async function ensureAdminsColumns() {
   await pool.query(`
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1
+        FROM information_schema.table_constraints
+        WHERE table_name = 'admins'
+          AND constraint_type = 'CHECK'
+          AND constraint_name = 'admins_role_check'
+      ) THEN
+        ALTER TABLE admins DROP CONSTRAINT admins_role_check;
+      END IF;
+    EXCEPTION
+      WHEN undefined_object THEN NULL;
+    END $$;
+  `);
+
+  await pool.query(`
+    ALTER TABLE admins
+    ADD CONSTRAINT admins_role_check
+    CHECK (role IN ('super_admin', 'admin', 'user'))
+  `).catch(() => null);
+
+  await pool.query(`
     ALTER TABLE admins
     ADD COLUMN IF NOT EXISTS email TEXT
   `);
@@ -82,6 +106,18 @@ async function ensureAdminsColumns() {
   await pool.query(`
     ALTER TABLE admins
     ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  `);
+
+  await pool.query(`
+    ALTER TABLE admins
+    ADD COLUMN IF NOT EXISTS experience TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS skills TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS preferred_location TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS preferred_job_type TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS linkedin_url TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS naukri_url TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS resume_url TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS "current_role" TEXT DEFAULT ''
   `);
 
   const legacyAdminsResult = await pool.query(`
@@ -118,6 +154,322 @@ async function ensureAdminsColumns() {
     UPDATE admins
     SET photo_url = ''
     WHERE photo_url IS NULL
+  `);
+
+  await pool.query(`
+    UPDATE admins
+    SET experience = COALESCE(experience, ''),
+        skills = COALESCE(skills, ''),
+        preferred_location = COALESCE(preferred_location, ''),
+        preferred_job_type = COALESCE(preferred_job_type, ''),
+        linkedin_url = COALESCE(linkedin_url, ''),
+        naukri_url = COALESCE(naukri_url, ''),
+        resume_url = COALESCE(resume_url, ''),
+        "current_role" = COALESCE("current_role", '')
+    WHERE experience IS NULL
+       OR skills IS NULL
+       OR preferred_location IS NULL
+       OR preferred_job_type IS NULL
+       OR linkedin_url IS NULL
+       OR naukri_url IS NULL
+       OR resume_url IS NULL
+       OR "current_role" IS NULL
+  `);
+}
+
+async function ensureMjOrbitTables() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS company_jobs (
+      id SERIAL PRIMARY KEY,
+      company_name VARCHAR(255) NOT NULL,
+      job_title VARCHAR(255) NOT NULL,
+      location VARCHAR(255) DEFAULT '',
+      country VARCHAR(100) DEFAULT '',
+      experience VARCHAR(255) DEFAULT '',
+      skills TEXT DEFAULT '',
+      job_description TEXT DEFAULT '',
+      apply_url TEXT NOT NULL,
+      source_url TEXT DEFAULT '',
+      company_logo TEXT DEFAULT '',
+      source_company VARCHAR(255) DEFAULT '',
+      job_type VARCHAR(100) DEFAULT '',
+      work_mode VARCHAR(100) DEFAULT '',
+      posted_date DATE,
+      status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'expired', 'hidden')),
+      imported_at TIMESTAMP,
+      sync_status VARCHAR(20) NOT NULL DEFAULT 'manual'
+        CHECK (sync_status IN ('manual', 'imported', 'synced')),
+      created_by INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS company_portals (
+      id SERIAL PRIMARY KEY,
+      company_name VARCHAR(255) NOT NULL,
+      portal_url TEXT NOT NULL UNIQUE,
+      status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'inactive')),
+      fetch_frequency VARCHAR(100) NOT NULL DEFAULT 'Daily',
+      last_synced_at TIMESTAMP,
+      total_jobs_imported INTEGER NOT NULL DEFAULT 0,
+      portal_access_status VARCHAR(60) NOT NULL DEFAULT '',
+      portal_access_message TEXT DEFAULT '',
+      last_access_checked_at TIMESTAMP,
+      last_run_status VARCHAR(20) NOT NULL DEFAULT 'idle'
+        CHECK (last_run_status IN ('idle', 'success', 'failed')),
+      last_error TEXT DEFAULT '',
+      created_by INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    ALTER TABLE company_portals
+    ADD COLUMN IF NOT EXISTS portal_access_status VARCHAR(60) NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS portal_access_message TEXT DEFAULT '',
+    ADD COLUMN IF NOT EXISTS last_access_checked_at TIMESTAMP
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS telegram_channels (
+      id SERIAL PRIMARY KEY,
+      channel_name VARCHAR(255) NOT NULL,
+      channel_link TEXT NOT NULL UNIQUE,
+      source_type VARCHAR(40) NOT NULL DEFAULT 'telegram'
+        CHECK (source_type IN ('telegram', 'whatsapp', 'slack', 'manual')),
+      status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'inactive')),
+      last_synced_at TIMESTAMP,
+      total_imported INTEGER NOT NULL DEFAULT 0,
+      total_duplicates INTEGER NOT NULL DEFAULT 0,
+      total_rejected INTEGER NOT NULL DEFAULT 0,
+      last_run_status VARCHAR(20) NOT NULL DEFAULT 'idle'
+        CHECK (last_run_status IN ('idle', 'success', 'failed')),
+      last_error TEXT DEFAULT '',
+      created_by INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS saved_jobs (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+      job_type VARCHAR(20) NOT NULL CHECK (job_type IN ('recruiter', 'company', 'freelance')),
+      job_id INTEGER NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (user_id, job_type, job_id)
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS job_tracking (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+      job_type VARCHAR(20) NOT NULL CHECK (job_type IN ('recruiter', 'company', 'freelance')),
+      job_id INTEGER NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'saved'
+        CHECK (status IN ('saved', 'applied', 'interview', 'rejected', 'selected')),
+      notes TEXT DEFAULT '',
+      applied_date TIMESTAMP,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (user_id, job_type, job_id)
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS freelance_projects (
+      id SERIAL PRIMARY KEY,
+      project_title VARCHAR(255) NOT NULL,
+      description TEXT NOT NULL,
+      budget NUMERIC(12,2),
+      currency VARCHAR(10) DEFAULT 'INR',
+      skills TEXT DEFAULT '',
+      source_type VARCHAR(20) NOT NULL DEFAULT 'manual'
+        CHECK (source_type IN ('telegram', 'manual', 'client')),
+      source_name VARCHAR(255) DEFAULT '',
+      source_link TEXT DEFAULT '',
+      contact_link TEXT DEFAULT '',
+      work_mode VARCHAR(100) DEFAULT '',
+      duration VARCHAR(100) DEFAULT '',
+      posted_date DATE,
+      status VARCHAR(20) NOT NULL DEFAULT 'published'
+        CHECK (status IN ('imported', 'published', 'rejected', 'hidden')),
+      raw_text TEXT DEFAULT '',
+      raw_text_hash VARCHAR(128) DEFAULT '',
+      created_by INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    ALTER TABLE freelance_projects
+    ADD COLUMN IF NOT EXISTS telegram_channel_id INTEGER REFERENCES telegram_channels(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS telegram_channel_name VARCHAR(255) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS import_status VARCHAR(20) NOT NULL DEFAULT 'manual'
+  `);
+
+  await pool.query(`
+    UPDATE freelance_projects
+    SET telegram_channel_name = COALESCE(NULLIF(TRIM(telegram_channel_name), ''), source_name, 'Manual Import')
+    WHERE telegram_channel_name IS NULL OR TRIM(telegram_channel_name) = ''
+  `);
+
+  await pool.query(`
+    UPDATE freelance_projects
+    SET import_status = 'manual'
+    WHERE import_status IS NULL OR TRIM(import_status) = ''
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_activity_logs (
+      id SERIAL PRIMARY KEY,
+      activity_type VARCHAR(60) NOT NULL,
+      source_kind VARCHAR(40) NOT NULL DEFAULT 'system',
+      source_id INTEGER,
+      title VARCHAR(255) NOT NULL,
+      details TEXT DEFAULT '',
+      status VARCHAR(20) NOT NULL DEFAULT 'info'
+        CHECK (status IN ('info', 'success', 'failed', 'duplicate', 'rejected')),
+      related_entity_type VARCHAR(60) DEFAULT '',
+      related_entity_id INTEGER,
+      metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_by INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    ALTER TABLE company_jobs
+    ADD COLUMN IF NOT EXISTS portal_id INTEGER REFERENCES company_portals(id) ON DELETE SET NULL,
+    ADD COLUMN IF NOT EXISTS source_portal VARCHAR(255) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS import_status VARCHAR(20) NOT NULL DEFAULT 'manual',
+    ADD COLUMN IF NOT EXISTS country VARCHAR(100) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS source_company VARCHAR(255) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS imported_at TIMESTAMP,
+    ADD COLUMN IF NOT EXISTS sync_status VARCHAR(20) NOT NULL DEFAULT 'manual'
+  `);
+
+  await pool.query(`
+    UPDATE company_jobs
+    SET source_portal = COALESCE(NULLIF(TRIM(source_portal), ''), company_name, 'Manual Import')
+    WHERE source_portal IS NULL OR TRIM(source_portal) = ''
+  `);
+
+  await pool.query(`
+    UPDATE company_jobs
+    SET import_status = 'manual'
+    WHERE import_status IS NULL OR TRIM(import_status) = ''
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS freelance_proposals (
+      id SERIAL PRIMARY KEY,
+      project_id INTEGER NOT NULL REFERENCES freelance_projects(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+      proposal_text TEXT NOT NULL,
+      expected_budget NUMERIC(12,2),
+      delivery_time VARCHAR(100) DEFAULT '',
+      status VARCHAR(20) NOT NULL DEFAULT 'submitted'
+        CHECK (status IN ('submitted', 'reviewed', 'accepted', 'rejected')),
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS profile_optimizer_runs (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+      resume_text TEXT DEFAULT '',
+      jd_text TEXT DEFAULT '',
+      linkedin_text TEXT DEFAULT '',
+      naukri_text TEXT DEFAULT '',
+      ats_score INTEGER NOT NULL DEFAULT 0,
+      missing_skills TEXT DEFAULT '',
+      matched_skills TEXT DEFAULT '',
+      resume_suggestions TEXT DEFAULT '',
+      linkedin_suggestions TEXT DEFAULT '',
+      naukri_suggestions TEXT DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS recruiter_emails (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+      recruiter_email VARCHAR(255) NOT NULL,
+      subject VARCHAR(255) NOT NULL,
+      body TEXT NOT NULL,
+      jd_text TEXT DEFAULT '',
+      resume_text TEXT DEFAULT '',
+      status VARCHAR(20) NOT NULL DEFAULT 'draft'
+        CHECK (status IN ('draft', 'sent', 'failed')),
+      sent_at TIMESTAMP,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_company_jobs_status ON company_jobs(status)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_company_jobs_portal_id ON company_jobs(portal_id)
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_company_jobs_apply_url ON company_jobs(apply_url)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_saved_jobs_user_id ON saved_jobs(user_id)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_job_tracking_user_id ON job_tracking(user_id)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_freelance_projects_status ON freelance_projects(status)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_freelance_projects_channel_id ON freelance_projects(telegram_channel_id)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_freelance_projects_source_type ON freelance_projects(source_type)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_freelance_proposals_project_id ON freelance_proposals(project_id)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_profile_optimizer_runs_user_id ON profile_optimizer_runs(user_id)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_recruiter_emails_user_id ON recruiter_emails(user_id)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_company_portals_status ON company_portals(status)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_company_portals_last_synced ON company_portals(last_synced_at DESC)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_telegram_channels_status ON telegram_channels(status)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_telegram_channels_last_synced ON telegram_channels(last_synced_at DESC)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_created_at ON admin_activity_logs(created_at DESC)
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_status ON admin_activity_logs(status)
   `);
 }
 
@@ -206,14 +558,18 @@ async function ensureDatabaseSchema() {
     ALTER TABLE help_requests
     ADD CONSTRAINT help_requests_status_check
     CHECK (status IN ('New', 'In Review', 'Resolved'))
-  `);
+  `).catch((error) => {
+    if (error?.code !== '42710') {
+      throw error;
+    }
+  });
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS jobs (
       id SERIAL PRIMARY KEY,
       admin_id INTEGER REFERENCES admins(id) ON DELETE SET NULL,
-      application_name VARCHAR(255) NOT NULL DEFAULT 'ProfileTrackHub',
-      company_name VARCHAR(255) NOT NULL DEFAULT 'ProfileTrackHub',
+      application_name VARCHAR(255) NOT NULL DEFAULT '${APP_NAME}',
+      company_name VARCHAR(255) NOT NULL DEFAULT '${APP_NAME}',
       logo_url TEXT,
       job_title VARCHAR(255) NOT NULL,
       job_role VARCHAR(255) NOT NULL DEFAULT 'General',
@@ -235,10 +591,10 @@ async function ensureDatabaseSchema() {
   await pool.query(`
     ALTER TABLE jobs
     ADD COLUMN IF NOT EXISTS admin_id INTEGER REFERENCES admins(id) ON DELETE SET NULL,
-    ADD COLUMN IF NOT EXISTS company_name VARCHAR(255) NOT NULL DEFAULT 'ProfileTrackHub',
+    ADD COLUMN IF NOT EXISTS company_name VARCHAR(255) NOT NULL DEFAULT '${APP_NAME}',
     ADD COLUMN IF NOT EXISTS public_slug VARCHAR(255),
     ADD COLUMN IF NOT EXISTS public_token VARCHAR(255),
-    ADD COLUMN IF NOT EXISTS application_name VARCHAR(255) NOT NULL DEFAULT 'ProfileTrackHub',
+    ADD COLUMN IF NOT EXISTS application_name VARCHAR(255) NOT NULL DEFAULT '${APP_NAME}',
     ADD COLUMN IF NOT EXISTS logo_url TEXT,
     ADD COLUMN IF NOT EXISTS job_role VARCHAR(255) NOT NULL DEFAULT 'General',
     ADD COLUMN IF NOT EXISTS location VARCHAR(255) DEFAULT '',
@@ -408,6 +764,7 @@ async function ensureDatabaseSchema() {
   `);
 
   await ensureCandidatesColumns();
+  await ensureMjOrbitTables();
 
   await pool.query(`
     UPDATE candidates

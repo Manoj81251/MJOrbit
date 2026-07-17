@@ -11,12 +11,13 @@ import {
 import { useEffect, useState } from 'react';
 
 import ExportDateRangeModal from '../../components/ExportDateRangeModal';
+import { APP_NAME } from '../../config/brand';
 import { useLoading } from '../../components/LoadingProvider';
 import { exportSuperAdminProfilesExcel, getSuperAdminDashboard, getSuperAdminProfiles } from '../../services/api';
 import { downloadCsv } from '../../services/exportExcel';
 
 export default function SuperAdminDashboard() {
-  const { navigateWithLoading } = useLoading();
+  const { navigateWithLoading, runWithLoading } = useLoading();
   const [exporting, setExporting] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [dashboard, setDashboard] = useState({
@@ -29,6 +30,8 @@ export default function SuperAdminDashboard() {
   });
 
   useEffect(() => {
+    document.title = `${APP_NAME} Super Admin Dashboard`;
+
     async function loadDashboard() {
       const response = await getSuperAdminDashboard();
       setDashboard(response.data);
@@ -40,10 +43,10 @@ export default function SuperAdminDashboard() {
   const handleExportCsv = async () => {
     try {
       setExporting(true);
-      const response = await getSuperAdminProfiles();
+      const response = await runWithLoading(() => getSuperAdminProfiles(), 'Loading applications...');
       downloadCsv({
         rows: response.data || [],
-        fileName: 'profiletrackhub-all-profiles.csv'
+        fileName: 'mjorbit-all-profiles.csv'
       });
     } finally {
       setExporting(false);
@@ -66,7 +69,7 @@ export default function SuperAdminDashboard() {
       <div className="dashboard-heading-row">
         <div>
           <div className="workspace-heading">Super Admin Workspace</div>
-          <h1 className="dashboard-page-title">Super Admin Dashboard</h1>
+          <h1 className="dashboard-page-title">{APP_NAME} Super Admin Dashboard</h1>
           <p className="dashboard-page-copy mb-0">
             Monitor all recruiters, jobs, profiles, and password requests with full platform visibility.
           </p>
@@ -279,7 +282,7 @@ export default function SuperAdminDashboard() {
         onConfirm={async (dateRange) => {
           try {
             setExporting(true);
-            await exportSuperAdminProfilesExcel(dateRange);
+            await runWithLoading(() => exportSuperAdminProfilesExcel(dateRange), 'Exporting Excel...');
             setExportModalOpen(false);
           } finally {
             setExporting(false);

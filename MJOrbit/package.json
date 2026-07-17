@@ -1,0 +1,11 @@
+{
+  "name": "mjorbit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MJOrbit - Jobs, Careers & Freelance Opportunities",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "set NODE_PATH=..\\backend\\node_modules&& node ..\\backend\\node_modules\\nodemon\\bin\\nodemon.js src/server.js",
+    "start": "set NODE_PATH=..\\backend\\node_modules&& node src/server.js"
+  }
+}

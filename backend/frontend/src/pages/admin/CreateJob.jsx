@@ -1,11 +1,12 @@
 import JobManagementPanel from '../../components/JobManagementPanel';
 import { useLoading } from '../../components/LoadingProvider';
-import { getCurrentAdmin } from '../../services/authSession';
+import { getCurrentAdmin, getDashboardRoute } from '../../services/authSession';
 
 export default function CreateJob() {
   const { navigateWithLoading } = useLoading();
-  const isSuperAdmin = getCurrentAdmin()?.role === 'super_admin';
-  const dashboardRoute = isSuperAdmin ? '/super-admin/dashboard' : '/admin/dashboard';
+  const currentAdmin = getCurrentAdmin();
+  const isSuperAdmin = currentAdmin?.role === 'super_admin';
+  const dashboardRoute = getDashboardRoute(currentAdmin);
   const profilesRoute = isSuperAdmin ? '/super-admin/candidates' : '/admin/profiles';
 
   return (

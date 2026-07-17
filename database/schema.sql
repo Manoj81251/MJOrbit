@@ -4,10 +4,18 @@ CREATE TABLE IF NOT EXISTS admins (
   email VARCHAR(255),
   phone VARCHAR(30) NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  role VARCHAR(20) NOT NULL CHECK (role IN ('super_admin', 'admin')),
+  role VARCHAR(20) NOT NULL CHECK (role IN ('super_admin', 'admin', 'user')),
   status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   bio TEXT DEFAULT '',
   photo_url TEXT DEFAULT '',
+  current_role TEXT DEFAULT '',
+  experience TEXT DEFAULT '',
+  skills TEXT DEFAULT '',
+  preferred_location TEXT DEFAULT '',
+  preferred_job_type TEXT DEFAULT '',
+  linkedin_url TEXT DEFAULT '',
+  naukri_url TEXT DEFAULT '',
+  resume_url TEXT DEFAULT '',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -26,6 +34,30 @@ ADD COLUMN IF NOT EXISTS bio TEXT;
 
 ALTER TABLE admins
 ADD COLUMN IF NOT EXISTS photo_url TEXT;
+
+ALTER TABLE admins
+ADD COLUMN IF NOT EXISTS current_role TEXT DEFAULT '';
+
+ALTER TABLE admins
+ADD COLUMN IF NOT EXISTS experience TEXT DEFAULT '';
+
+ALTER TABLE admins
+ADD COLUMN IF NOT EXISTS skills TEXT DEFAULT '';
+
+ALTER TABLE admins
+ADD COLUMN IF NOT EXISTS preferred_location TEXT DEFAULT '';
+
+ALTER TABLE admins
+ADD COLUMN IF NOT EXISTS preferred_job_type TEXT DEFAULT '';
+
+ALTER TABLE admins
+ADD COLUMN IF NOT EXISTS linkedin_url TEXT DEFAULT '';
+
+ALTER TABLE admins
+ADD COLUMN IF NOT EXISTS naukri_url TEXT DEFAULT '';
+
+ALTER TABLE admins
+ADD COLUMN IF NOT EXISTS resume_url TEXT DEFAULT '';
 
 ALTER TABLE admins
 ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
@@ -239,3 +271,70 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_id ON notifications(user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_notifications_is_read ON notifications(is_read);
 CREATE INDEX IF NOT EXISTS idx_notifications_type ON notifications(type);
+
+CREATE TABLE IF NOT EXISTS company_portals (
+  id SERIAL PRIMARY KEY,
+  company_name VARCHAR(255) NOT NULL,
+  portal_url TEXT NOT NULL UNIQUE,
+  status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  fetch_frequency VARCHAR(100) NOT NULL DEFAULT 'Daily',
+  last_synced_at TIMESTAMP,
+  total_jobs_imported INTEGER NOT NULL DEFAULT 0,
+  last_run_status VARCHAR(20) NOT NULL DEFAULT 'idle' CHECK (last_run_status IN ('idle', 'success', 'failed')),
+  last_error TEXT DEFAULT '',
+  created_by INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS telegram_channels (
+  id SERIAL PRIMARY KEY,
+  channel_name VARCHAR(255) NOT NULL,
+  channel_link TEXT NOT NULL UNIQUE,
+  source_type VARCHAR(40) NOT NULL DEFAULT 'telegram' CHECK (source_type IN ('telegram', 'whatsapp', 'slack', 'manual')),
+  status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  last_synced_at TIMESTAMP,
+  total_imported INTEGER NOT NULL DEFAULT 0,
+  total_duplicates INTEGER NOT NULL DEFAULT 0,
+  total_rejected INTEGER NOT NULL DEFAULT 0,
+  last_run_status VARCHAR(20) NOT NULL DEFAULT 'idle' CHECK (last_run_status IN ('idle', 'success', 'failed')),
+  last_error TEXT DEFAULT '',
+  created_by INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS admin_activity_logs (
+  id SERIAL PRIMARY KEY,
+  activity_type VARCHAR(60) NOT NULL,
+  source_kind VARCHAR(40) NOT NULL DEFAULT 'system',
+  source_id INTEGER,
+  title VARCHAR(255) NOT NULL,
+  details TEXT DEFAULT '',
+  status VARCHAR(20) NOT NULL DEFAULT 'info' CHECK (status IN ('info', 'success', 'failed', 'duplicate', 'rejected')),
+  related_entity_type VARCHAR(60) DEFAULT '',
+  related_entity_id INTEGER,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_by INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE company_jobs
+ADD COLUMN IF NOT EXISTS portal_id INTEGER REFERENCES company_portals(id) ON DELETE SET NULL,
+ADD COLUMN IF NOT EXISTS source_portal VARCHAR(255) DEFAULT '',
+ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMP,
+ADD COLUMN IF NOT EXISTS import_status VARCHAR(20) NOT NULL DEFAULT 'manual';
+
+ALTER TABLE freelance_projects
+ADD COLUMN IF NOT EXISTS telegram_channel_id INTEGER REFERENCES telegram_channels(id) ON DELETE SET NULL,
+ADD COLUMN IF NOT EXISTS telegram_channel_name VARCHAR(255) DEFAULT '',
+ADD COLUMN IF NOT EXISTS import_status VARCHAR(20) NOT NULL DEFAULT 'manual';
+
+CREATE INDEX IF NOT EXISTS idx_company_jobs_portal_id ON company_jobs(portal_id);
+CREATE INDEX IF NOT EXISTS idx_freelance_projects_channel_id ON freelance_projects(telegram_channel_id);
+CREATE INDEX IF NOT EXISTS idx_company_portals_status ON company_portals(status);
+CREATE INDEX IF NOT EXISTS idx_company_portals_last_synced ON company_portals(last_synced_at DESC);
+CREATE INDEX IF NOT EXISTS idx_telegram_channels_status ON telegram_channels(status);
+CREATE INDEX IF NOT EXISTS idx_telegram_channels_last_synced ON telegram_channels(last_synced_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_created_at ON admin_activity_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_activity_logs_status ON admin_activity_logs(status);

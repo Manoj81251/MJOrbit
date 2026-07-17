@@ -3,9 +3,14 @@ import ReactDOM from "react-dom/client";
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import './index.css';
+import './public-design.css';
+
+import { UI_BUILD_VERSION } from './config/uiBuild';
 import { getApiBaseUrlErrorMessage, hasConfiguredApiBaseUrl, isProductionBuild } from './services/apiConfig';
 
 const root = ReactDOM.createRoot(document.getElementById("root"));
+
+console.log(`MJOrbit UI Loaded: ${UI_BUILD_VERSION}`);
 
 function StartupConfigNotice() {
   const errorMessage = getApiBaseUrlErrorMessage();

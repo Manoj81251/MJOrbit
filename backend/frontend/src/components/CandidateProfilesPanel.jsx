@@ -120,7 +120,7 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
       } else {
         await updateAdminProfileStatus(id, status);
       }
-    }, 'Please wait...');
+    }, 'Saving changes...');
     loadData(filters, page);
   };
 
@@ -135,7 +135,7 @@ export default function CandidateProfilesPanel({ showHeading = false }) {
       } else {
         await deleteAdminProfileRecord(id);
       }
-    }, 'Please wait...');
+    }, 'Saving changes...');
     loadData(filters, page);
   };
 

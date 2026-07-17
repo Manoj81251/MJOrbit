@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { getAdminJobs, getSuperAdminJobs } from '../../services/api';
-import { getCurrentAdmin } from '../../services/authSession';
+import { getCurrentAdmin, getDashboardRoute } from '../../services/authSession';
 import { getPublicAppUrl } from '../../services/runtime';
 
 export default function CreateLink() {
   const navigate = useNavigate();
-  const isSuperAdmin = getCurrentAdmin()?.role === 'super_admin';
+  const currentAdmin = getCurrentAdmin();
+  const isSuperAdmin = currentAdmin?.role === 'super_admin';
   const [jobs, setJobs] = useState([]);
 
   useEffect(() => {
@@ -42,7 +43,7 @@ export default function CreateLink() {
       <div className="jobs-page-topbar">
         <button
           className="back-link-btn"
-          onClick={() => navigate(isSuperAdmin ? '/super-admin/dashboard' : '/admin/dashboard')}
+          onClick={() => navigate(getDashboardRoute(currentAdmin))}
           type="button"
         >
           ← Back to Dashboard

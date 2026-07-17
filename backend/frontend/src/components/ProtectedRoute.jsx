@@ -1,6 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 
-import { getCurrentAdmin, isAuthenticated, normalizeRole } from '../services/authSession';
+import { getCurrentAdmin, getDashboardRoute, isAuthenticated, normalizeRole } from '../services/authSession';
 
 export default function ProtectedRoute({ allowRoles, allowedRoles, children }) {
   const location = useLocation();
@@ -14,8 +14,7 @@ export default function ProtectedRoute({ allowRoles, allowedRoles, children }) {
   const currentRole = normalizeRole(admin?.role);
 
   if (roles.length && !roles.includes(currentRole)) {
-    const fallback = currentRole === 'super_admin' ? '/super-admin/dashboard' : '/admin/dashboard';
-    return <Navigate replace to={fallback} />;
+    return <Navigate replace to={getDashboardRoute(admin)} />;
   }
 
   return children;

@@ -3,6 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const pool = require('../config/db');
+const { APP_NAME, CANDIDATE_STATUS_OPTIONS } = require('../config/mjorbit');
 const { NOTIFICATION_TYPES, createNotification } = require('../services/notification.service');
 const { ensureCandidateResumePreview, generateResumePreview, removeResumePreviewFile } = require('../services/resumePreview.service');
 const { deleteStoredFile, persistUploadedFileFromUrl } = require('../services/uploadedFile.service');
@@ -10,7 +11,7 @@ const { generatePublicSlug } = require('../utils/auth');
 const { appendDateRangeFilter, buildExportFilename, parseExportDateRange } = require('../utils/exportDateRange');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
-const DEFAULT_APPLICATION_NAME = 'ProfileTrackHub';
+const DEFAULT_APPLICATION_NAME = APP_NAME;
 
 function buildJobPublicUrl(req, job) {
   if (job?.public_slug) {

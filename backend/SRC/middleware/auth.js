@@ -29,7 +29,9 @@ async function requireAuth(req, res, next) {
 
     const payload = verifyToken(token);
     const result = await pool.query(
-      `SELECT id, name, email, phone, role, status, bio, photo_url, created_at
+      `SELECT id, name, email, phone, role, status, bio, photo_url, created_at,
+              current_role, experience, skills, preferred_location, preferred_job_type,
+              linkedin_url, naukri_url, resume_url
        FROM admins
        WHERE id = $1`,
       [payload.adminId]

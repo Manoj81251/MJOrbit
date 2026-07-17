@@ -1,33 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import LoadingOverlay from './LoadingOverlay';
 import { getLoadingStateSnapshot, subscribeLoadingState } from '../services/loadingState';
 
 const LoadingContext = createContext(null);
-
-function GlobalLoadingOverlay({ message }) {
-  return (
-    <div className="global-loading-overlay" role="status" aria-live="polite" aria-busy="true">
-      <div className="global-loading-card">
-        <div className="global-loading-spinner" />
-        <div className="global-loading-copy">{message || 'Please wait...'}</div>
-      </div>
-    </div>
-  );
-}
 
 export function LoadingProvider({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const navTimerRef = useRef(null);
   const [pendingRequests, setPendingRequests] = useState(getLoadingStateSnapshot().pendingRequests);
+  const [requestMessage, setRequestMessage] = useState(getLoadingStateSnapshot().currentMessage || '');
   const [routeLoading, setRouteLoading] = useState(false);
-  const [routeMessage, setRouteMessage] = useState('Please wait...');
+  const [routeMessage, setRouteMessage] = useState('Page is loading...');
   const [manualLoadingCount, setManualLoadingCount] = useState(0);
   const [manualMessage, setManualMessage] = useState('Please wait...');
 
   useEffect(() => subscribeLoadingState((snapshot) => {
     setPendingRequests(snapshot.pendingRequests || 0);
+    setRequestMessage(snapshot.currentMessage || '');
   }), []);
 
   useEffect(() => {
@@ -38,7 +30,7 @@ export function LoadingProvider({ children }) {
     window.clearTimeout(navTimerRef.current);
     navTimerRef.current = window.setTimeout(() => {
       setRouteLoading(false);
-      setRouteMessage('Please wait...');
+      setRouteMessage('Page is loading...');
     }, 220);
 
     return () => {
@@ -46,7 +38,7 @@ export function LoadingProvider({ children }) {
     };
   }, [location.key, location.pathname, location.search, routeLoading]);
 
-  const startRouteLoading = useCallback((message = 'Please wait...') => {
+  const startRouteLoading = useCallback((message = 'Page is loading...') => {
     setRouteMessage(message);
     setRouteLoading(true);
   }, []);
@@ -54,7 +46,7 @@ export function LoadingProvider({ children }) {
   const stopRouteLoading = useCallback(() => {
     window.clearTimeout(navTimerRef.current);
     setRouteLoading(false);
-    setRouteMessage('Please wait...');
+    setRouteMessage('Page is loading...');
   }, []);
 
   const startManualLoading = useCallback((message = 'Please wait, loading data...') => {
@@ -99,7 +91,7 @@ export function LoadingProvider({ children }) {
     ? routeMessage
     : manualLoadingCount > 0
       ? manualMessage
-      : 'Please wait, loading data...';
+      : requestMessage || 'Please wait...';
 
   const value = useMemo(() => ({
     isBusy,
@@ -126,7 +118,7 @@ export function LoadingProvider({ children }) {
   return (
     <LoadingContext.Provider value={value}>
       {children}
-      {isBusy ? <GlobalLoadingOverlay message={overlayMessage} /> : null}
+      {isBusy ? <LoadingOverlay message={overlayMessage} /> : null}
     </LoadingContext.Provider>
   );
 }

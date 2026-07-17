@@ -15,6 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 import AdsShowcase from '../../components/AdsShowcase';
 import CandidateProfilesPanel from '../../components/CandidateProfilesPanel';
 import ExportDateRangeModal from '../../components/ExportDateRangeModal';
+import { APP_NAME } from '../../config/brand';
 import { useLoading } from '../../components/LoadingProvider';
 import {
   exportAdminProfilesCsv,
@@ -43,13 +44,15 @@ export default function Dashboard() {
   const [exportingExcel, setExportingExcel] = useState(false);
 
   useEffect(() => {
+    document.title = isSuperAdmin ? `${APP_NAME} Super Admin Dashboard` : `${APP_NAME} Recruiter Dashboard`;
+
     async function loadDashboard() {
       const response = await getAdminDashboard();
       setDashboard(response.data);
     }
 
     loadDashboard();
-  }, []);
+  }, [isSuperAdmin]);
 
   useEffect(() => {
     async function loadAds() {
@@ -70,14 +73,14 @@ export default function Dashboard() {
     const name = currentAdmin?.name?.trim() || 'Recruiter';
 
     if (hour < 12) {
-      return `Good Morning, ${name}`;
+      return `Good morning, ${name}`;
     }
 
     if (hour < 17) {
-      return `Good Afternoon, ${name}`;
+      return `Good afternoon, ${name}`;
     }
 
-    return `Good Evening, ${name}`;
+    return `Good evening, ${name}`;
   }, [currentAdmin?.name]);
 
   const cards = useMemo(
@@ -131,7 +134,7 @@ export default function Dashboard() {
       <div className="dashboard-heading-row reference-heading-row">
         <div>
           {isSuperAdmin ? <div className="workspace-heading">My Workspace</div> : null}
-          <h1 className="dashboard-page-title">{isSuperAdmin ? 'Workspace Dashboard' : 'Recruiter Dashboard'}</h1>
+          <h1 className="dashboard-page-title">{isSuperAdmin ? `${APP_NAME} Workspace` : `${APP_NAME} Recruiter Hub`}</h1>
           <p className="dashboard-page-copy mb-0">
             {isSuperAdmin
               ? 'Track applicants and launch the public jobs page from one place.'
@@ -144,7 +147,7 @@ export default function Dashboard() {
             <Plus size={16} />
             <span>Add Job</span>
           </button>
-          <button className="dashboard-action-btn white" onClick={() => runWithLoading(() => exportAdminProfilesCsv(), 'Please wait...')} type="button">
+          <button className="dashboard-action-btn white" onClick={() => runWithLoading(() => exportAdminProfilesCsv(), 'Exporting Excel...')} type="button">
             <FileText size={16} />
             <span>Export CSV</span>
           </button>
@@ -154,25 +157,6 @@ export default function Dashboard() {
           </button>
         </div>
       </div>
-
-      {!isSuperAdmin ? <AdsShowcase ads={ads} title="Active Campaigns" /> : null}
-
-      <button className="dashboard-public-link-card" onClick={() => navigateWithLoading('/jobs')} type="button">
-        <div className="dashboard-public-link-copy">
-          <div className="dashboard-public-link-title">
-            <Link2 size={18} />
-            <span>Public Jobs Link</span>
-          </div>
-          <div className="dashboard-public-link-url">/jobs</div>
-          <p className="dashboard-public-link-text mb-0">
-            Open the live public jobs page where users can see all active vacancies and apply.
-          </p>
-        </div>
-        <div className="dashboard-public-link-open">
-          <ExternalLink size={16} />
-          <span>Open Public Jobs</span>
-        </div>
-      </button>
 
       <div className="reference-stats-grid dashboard-stats-grid dashboard-stats-grid-wide">
         {cards.map((card) => {
@@ -196,7 +180,26 @@ export default function Dashboard() {
         })}
       </div>
 
+      <button className="dashboard-public-link-card" onClick={() => navigateWithLoading('/jobs')} type="button">
+        <div className="dashboard-public-link-copy">
+          <div className="dashboard-public-link-title">
+            <Link2 size={18} />
+            <span>Public Jobs Link</span>
+          </div>
+          <div className="dashboard-public-link-url">/jobs</div>
+          <p className="dashboard-public-link-text mb-0">
+            Open the live public jobs page where users can see all active vacancies and apply.
+          </p>
+        </div>
+        <div className="dashboard-public-link-open">
+          <ExternalLink size={16} />
+          <span>Open Public Jobs</span>
+        </div>
+      </button>
+
       <CandidateProfilesPanel />
+
+      {!isSuperAdmin ? <AdsShowcase ads={ads} title="Active Campaigns" /> : null}
 
       <ExportDateRangeModal
         open={exportModalOpen}
@@ -204,7 +207,7 @@ export default function Dashboard() {
         onConfirm={async (dateRange) => {
           try {
             setExportingExcel(true);
-            await runWithLoading(() => exportAdminProfilesExcel(dateRange), 'Please wait...');
+            await runWithLoading(() => exportAdminProfilesExcel(dateRange), 'Exporting Excel...');
             setExportModalOpen(false);
           } finally {
             setExportingExcel(false);

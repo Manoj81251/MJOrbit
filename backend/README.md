@@ -1,8 +1,8 @@
-# ProfileTrackHub Development Notes
+# MJOrbit Development Notes
 
 ## Mobile LAN Access
 
-ProfileTrackHub can be opened from another device on the same Wi-Fi network during local development.
+MJOrbit can be opened from another device on the same Wi-Fi network during local development.
 
 ### What changed
 

@@ -18,12 +18,13 @@ import {
   UserPlus2,
   UserRoundCog,
   Users,
-  UsersRound
+  X
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import AppFooter from './AppFooter';
+import { APP_NAME, APP_TAGLINE } from '../config/brand';
 import { useLoading } from './LoadingProvider';
 import {
   globalSearch as searchWorkspace,
@@ -39,6 +40,30 @@ function isRouteMatch(pathname, routes) {
   return routes.some((route) => pathname === route || pathname.startsWith(`${route}/`) || pathname.includes('#'));
 }
 
+function getWorkspaceDocumentTitle(pathname, role, sections, appName) {
+  if (pathname === '/dashboard' || pathname === '/user/dashboard') {
+    if (role === 'user') {
+      return `${appName} User Dashboard`;
+    }
+
+    if (role === 'super_admin') {
+      return `${appName} Super Admin Dashboard`;
+    }
+
+    return `${appName} Recruiter Dashboard`;
+  }
+
+  if (pathname === '/profile') {
+    return `${appName} Profile`;
+  }
+
+  const matchedItem = sections
+    .flatMap((section) => section.items || [])
+    .find((item) => isRouteMatch(pathname, item.matchRoutes || [item.to]));
+
+  return matchedItem ? `${appName} ${matchedItem.label}` : `${appName} Dashboard`;
+}
+
 function getSidebarSections(role) {
   const helpItem = { to: '/help-center', label: 'Help Center', icon: HelpCircle, matchRoutes: ['/help-center'] };
 
@@ -47,18 +72,37 @@ function getSidebarSections(role) {
       {
         title: 'Workspace',
         items: [
-          { to: '/super-admin/dashboard', label: 'Dashboard', icon: LayoutDashboard, matchRoutes: ['/super-admin/dashboard', '/super-admin/workspace'] },
-          { to: '/super-admin/candidates', label: 'All Users', icon: UsersRound, matchRoutes: ['/super-admin/candidates'] },
-          helpItem
+          { to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard, matchRoutes: ['/admin/dashboard', '/dashboard', '/super-admin/dashboard', '/super-admin/workspace'] },
+          { to: '/recruiter-jobs', label: 'Job Openings', icon: BriefcaseBusiness, matchRoutes: ['/recruiter-jobs', '/manage-jobs', '/create-job', '/applications'] },
+          { to: '/company-jobs', label: 'Company Careers', icon: Search, matchRoutes: ['/company-jobs'] },
+          { to: '/workspace/freelance-projects', label: 'Freelance Projects', icon: Megaphone, matchRoutes: ['/workspace/freelance-projects', '/freelance-projects'] },
+          { to: '/saved-jobs', label: 'Saved Jobs', icon: ShieldCheck, matchRoutes: ['/saved-jobs'] },
+          { to: '/my-applications', label: 'Applications', icon: CheckCheck, matchRoutes: ['/my-applications'] },
+          { to: '/profile-optimizer', label: 'Career Optimizer', icon: UserRoundCog, matchRoutes: ['/profile-optimizer'] },
+          { to: '/recruiter-email', label: 'Email Assistant', icon: Bell, matchRoutes: ['/recruiter-email'] },
+          { to: '/notifications', label: 'Notifications', icon: Bell, matchRoutes: ['/notifications', '/super-admin/notifications'] },
+          helpItem,
+          { to: '/admin', label: 'Admin Panel', icon: ShieldCheck, matchRoutes: ['/admin'] }
         ]
-      },
+      }
+    ];
+  }
+
+  if (role === 'user') {
+    return [
       {
-        title: 'Platform',
+        title: 'Workspace',
         items: [
-          { to: '/super-admin/admins', label: 'All Recruiters', icon: UsersRound },
-          { to: '/super-admin/ads', label: 'Ads Management', icon: Megaphone },
-          { to: '/super-admin/jobs', label: 'All Jobs', icon: BriefcaseBusiness },
-          { to: '/super-admin/profiles', label: 'All Profiles', icon: Users }
+          { to: '/user/dashboard', label: 'Dashboard', icon: LayoutDashboard, matchRoutes: ['/user/dashboard', '/dashboard'] },
+          { to: '/company-jobs', label: 'Company Careers', icon: Search, matchRoutes: ['/company-jobs'] },
+          { to: '/workspace/freelance-projects', label: 'Freelance Projects', icon: Megaphone, matchRoutes: ['/workspace/freelance-projects', '/freelance-projects'] },
+          { to: '/saved-jobs', label: 'Saved Jobs', icon: ShieldCheck, matchRoutes: ['/saved-jobs'] },
+          { to: '/my-applications', label: 'Applications', icon: CheckCheck, matchRoutes: ['/my-applications'] },
+          { to: '/profile-optimizer', label: 'Career Optimizer', icon: UserRoundCog, matchRoutes: ['/profile-optimizer'] },
+          { to: '/recruiter-email', label: 'Email Assistant', icon: Bell, matchRoutes: ['/recruiter-email'] },
+          { to: '/notifications', label: 'Notifications', icon: Bell, matchRoutes: ['/notifications'] },
+          helpItem,
+          { to: '/profile', label: 'Profile', icon: Users, matchRoutes: ['/profile'] }
         ]
       }
     ];
@@ -68,9 +112,17 @@ function getSidebarSections(role) {
     {
       title: 'Workspace',
       items: [
-        { to: '/admin/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-        { to: '/admin/profiles', label: 'All Users', icon: UsersRound, matchRoutes: ['/admin/profiles'] },
-        helpItem
+        { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, matchRoutes: ['/dashboard', '/admin/dashboard'] },
+        { to: '/recruiter-jobs', label: 'Job Openings', icon: BriefcaseBusiness, matchRoutes: ['/recruiter-jobs', '/manage-jobs', '/create-job', '/applications'] },
+        { to: '/company-jobs', label: 'Company Careers', icon: Search, matchRoutes: ['/company-jobs'] },
+        { to: '/workspace/freelance-projects', label: 'Freelance Projects', icon: Megaphone, matchRoutes: ['/workspace/freelance-projects', '/freelance-projects'] },
+        { to: '/saved-jobs', label: 'Saved Jobs', icon: ShieldCheck, matchRoutes: ['/saved-jobs'] },
+        { to: '/my-applications', label: 'Applications', icon: CheckCheck, matchRoutes: ['/my-applications'] },
+        { to: '/profile-optimizer', label: 'Career Optimizer', icon: UserRoundCog, matchRoutes: ['/profile-optimizer'] },
+        { to: '/recruiter-email', label: 'Email Assistant', icon: Bell, matchRoutes: ['/recruiter-email'] },
+        { to: '/notifications', label: 'Notifications', icon: Bell, matchRoutes: ['/notifications', '/admin/notifications'] },
+        helpItem,
+        { to: '/profile', label: 'Profile', icon: Users, matchRoutes: ['/profile'] }
       ]
     }
   ];
@@ -212,7 +264,7 @@ export default function Layout({ children }) {
     async function hydrateProfile() {
       try {
         const response = await getSessionProfile();
-        setProfile(response.data.admin);
+        setProfile(response.data.admin || response.data.user || null);
       } catch (_error) {
         clearSession();
         navigate('/login', { replace: true });
@@ -318,15 +370,13 @@ export default function Layout({ children }) {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
-  const initials = useMemo(() => {
-    const name = profile?.name?.trim() || 'Recruiter';
-    return name.slice(0, 1).toUpperCase();
-  }, [profile?.name]);
-
   const sidebarSections = getSidebarSections(profile?.role);
-  const profileRoute = '/admin/profile';
-  const settingsRoute = '/admin/settings';
-  const homeRoute = profile?.role === 'super_admin' ? '/super-admin/dashboard' : '/admin/dashboard';
+  useEffect(() => {
+    document.title = getWorkspaceDocumentTitle(location.pathname, profile?.role, sidebarSections, APP_NAME);
+  }, [location.pathname, profile?.role, sidebarSections]);
+
+  const settingsRoute = profile?.role === 'user' ? '/admin/profile' : '/admin/settings';
+  const homeRoute = '/dashboard';
   const changePasswordRoute = `${settingsRoute}#change-password`;
   const searchSections = [
     { key: 'jobs', label: 'Jobs' },
@@ -368,7 +418,7 @@ export default function Layout({ children }) {
     setSidebarOpen((value) => !value);
   };
 
-  const handleNavigation = (event, to, message = 'Please wait...') => {
+  const handleNavigation = (event, to, message = 'Page is loading...') => {
     event.preventDefault();
     navigateWithLoading(to, { message });
   };
@@ -389,20 +439,20 @@ export default function Layout({ children }) {
 
       <aside className={`sidebar icon-sidebar flex-column ${sidebarOpen ? 'open' : 'collapsed'} ${isMobileSidebar ? (sidebarOpen ? 'mobile-open' : 'mobile-hidden') : ''}`}>
         <div className="sidebar-top">
-          <div className="brand-wrap">
-            <div className="brand-mark">
-              <div className="brand-mark-dot" />
-            </div>
-            <div className={`brand ${sidebarOpen ? '' : 'd-none'}`}>ProfileTrackHub</div>
-          </div>
-
           <button
-            aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+            aria-label={isMobileSidebar && sidebarOpen ? 'Close sidebar' : sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
             className="sidebar-collapse-btn"
             onClick={toggleSidebar}
             type="button"
           >
-            {sidebarOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+            {isMobileSidebar && sidebarOpen ? <X size={18} /> : sidebarOpen ? <ChevronLeft size={18} /> : <ChevronRight size={18} />}
+          </button>
+
+          <button className="brand-wrap sidebar-brand-btn" disabled={isBusy} onClick={() => navigateWithLoading(homeRoute)} type="button">
+            <div className="brand-mark">
+              <span className="brand-mark-text">MJ</span>
+            </div>
+            <div className={`brand ${sidebarOpen ? '' : 'd-none'}`}>{APP_NAME}</div>
           </button>
         </div>
 
@@ -419,12 +469,14 @@ export default function Layout({ children }) {
                     <li key={item.to}>
                       <Link
                         className={`sidebar-link text-decoration-none ${isActive ? 'active' : ''}`}
-                        onClick={(event) => handleNavigation(event, item.to)}
+                        aria-label={item.label}
                         title={item.label}
+                        onClick={(event) => handleNavigation(event, item.to)}
                         to={item.to}
                       >
                         <Icon size={20} />
                         <span className={sidebarOpen ? '' : 'd-none'}>{item.label}</span>
+                        <span className="sidebar-tooltip">{item.label}</span>
                       </Link>
                     </li>
                   );
@@ -434,24 +486,18 @@ export default function Layout({ children }) {
           ))}
         </nav>
 
-        <button
-          className={`sidebar-admin-card sidebar-admin-button ${sidebarOpen ? '' : 'collapsed'}`}
-          disabled={isBusy}
-          onClick={() => navigateWithLoading(profileRoute)}
-          type="button"
-        >
-          {profile?.photo_url ? (
-            <img alt={profile.name || 'Recruiter'} className="sidebar-admin-avatar-image" src={profile.photo_url} />
-          ) : (
-            <div className="sidebar-admin-avatar">{initials}</div>
-          )}
-          <div className={`sidebar-admin-copy ${sidebarOpen ? '' : 'd-none'}`}>
-            <div className="sidebar-admin-name">{profile?.name || 'Recruiter'}</div>
-            <div className="sidebar-admin-role">
-              {profile?.role === 'super_admin' ? 'Super Admin' : 'Recruiter'}
-            </div>
-          </div>
-        </button>
+        <div className="sidebar-footer">
+          <button className="sidebar-footer-action" disabled={isBusy} onClick={() => navigateWithLoading(settingsRoute)} type="button">
+            <Settings size={18} />
+            <span className={sidebarOpen ? '' : 'd-none'}>Settings</span>
+            <span className="sidebar-tooltip">Settings</span>
+          </button>
+          <button className="sidebar-footer-action danger" disabled={isBusy} onClick={handleLogout} title="Logout" type="button">
+            <LogOut size={18} />
+            <span className={sidebarOpen ? '' : 'd-none'}>Logout</span>
+            <span className="sidebar-tooltip">Logout</span>
+          </button>
+        </div>
       </aside>
 
       <main className="flex-grow-1 app-main d-flex flex-column">
@@ -463,11 +509,11 @@ export default function Layout({ children }) {
 
             <button className="header-brand-center" disabled={isBusy} onClick={() => navigateWithLoading(homeRoute)} type="button">
               <div className="brand-mark small">
-                <div className="brand-mark-dot" />
+                <span className="brand-mark-text">MJ</span>
               </div>
               <span>
-                <strong>ProfileTrackHub</strong>
-                <small>{profile?.role === 'super_admin' ? 'Unified hiring command center' : 'Recruit Smarter. Hire Better.'}</small>
+                <strong>{APP_NAME}</strong>
+                <small>{profile?.role === 'super_admin' ? APP_TAGLINE : 'Jobs, careers, recruiter workflows, and freelance opportunities in one place.'}</small>
               </span>
             </button>
           </div>
@@ -498,7 +544,7 @@ export default function Layout({ children }) {
                     if (firstResult?.route) {
                       event.preventDefault();
                       setSearchOpen(false);
-                      navigateWithLoading(firstResult.route, { message: 'Please wait...' });
+                      navigateWithLoading(firstResult.route, { message: 'Page is loading...' });
                     }
                   }
                 }}
@@ -507,7 +553,7 @@ export default function Layout({ children }) {
               {searchOpen && globalSearch.trim().length >= 2 ? (
                 <div className="header-search-dropdown glass-card">
                   {searchLoading ? (
-                    <div className="header-search-empty">Please wait...</div>
+                    <div className="header-search-empty">Page is loading...</div>
                   ) : totalSearchResults === 0 ? (
                     <div className="header-search-empty">No results found</div>
                   ) : (
@@ -534,7 +580,7 @@ export default function Layout({ children }) {
                                 key={`${section.key}-${item.id}`}
                                 onClick={() => {
                                   setSearchOpen(false);
-                                  navigateWithLoading(item.route, { message: 'Please wait...' });
+                                  navigateWithLoading(item.route, { message: 'Page is loading...' });
                                 }}
                                 type="button"
                               >
@@ -649,12 +695,12 @@ export default function Layout({ children }) {
                 {profile?.photo_url ? (
                   <img alt={profile.name || 'Recruiter'} className="header-avatar-image" src={profile.photo_url} />
                 ) : (
-                  <div className="admin-avatar">{initials}</div>
+                  <div className="admin-avatar">{(profile?.name?.trim() || 'Recruiter').slice(0, 1).toUpperCase()}</div>
                 )}
                 <div className="header-admin-copy">
                   <div className="header-admin-name">{profile?.name || 'Recruiter'}</div>
                   <div className="header-admin-role">
-                    {profile?.role === 'super_admin' ? 'Super Admin' : 'Recruiter'}
+                    {profile?.role === 'super_admin' ? 'Super Admin' : profile?.role === 'user' ? 'Candidate User' : 'Recruiter'}
                   </div>
                 </div>
                 <ChevronDown size={16} />
@@ -670,7 +716,7 @@ export default function Layout({ children }) {
                     width: 'calc(100vw - 24px)'
                   } : undefined}
                 >
-                  <button className="header-profile-menu-item" disabled={isBusy} onClick={() => navigateWithLoading(profileRoute)} type="button">
+                  <button className="header-profile-menu-item" disabled={isBusy} onClick={() => navigateWithLoading('/admin/profile')} type="button">
                     <UserRoundCog size={16} />
                     <span>Profile</span>
                   </button>

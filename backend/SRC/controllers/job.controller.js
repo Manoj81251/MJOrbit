@@ -2,9 +2,10 @@ const fs = require('fs');
 const path = require('path');
 
 const pool = require('../config/db');
+const { APP_NAME } = require('../config/mjorbit');
 const { getUploadPathFromUrl } = require('../utils/upload-paths');
 
-const DEFAULT_APPLICATION_NAME = 'ProfileTrackHub';
+const DEFAULT_APPLICATION_NAME = APP_NAME;
 
 function normalizeLogoUrl(req) {
   if (req.file?.filename) {

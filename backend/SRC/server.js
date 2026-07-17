@@ -1,6 +1,7 @@
 const express = require('express');
 
 const app = require('./app');
+const { APP_NAME } = require('./config/mjorbit');
 const { ensureDatabaseSchema } = require('./models/job.model');
 const { getStoredFileByPath } = require('./services/uploadedFile.service');
 const { getUploadRoot } = require('./utils/upload-paths');
@@ -31,7 +32,7 @@ app.get(/^\/uploads\/(.+)$/, async (req, res, next) => {
 app.get('/', (_req, res) => {
   res.status(200).json({
     success: true,
-    service: 'ProfileTrackHub Backend',
+    service: `${APP_NAME} Backend`,
     status: 'running'
   });
 });

@@ -56,6 +56,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
   };
 
   useEffect(() => {
+    document.title = 'MJOrbit Job Openings';
     loadJobs();
   }, []);
 
@@ -120,7 +121,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
     try {
       const response = await runWithLoading(
         () => (editingId ? updateJob(editingId, payload) : createJob(payload)),
-        'Please wait...'
+        'Saving changes...'
       );
 
       console.debug(editingId ? 'Updated job response:' : 'Created job response:', response?.data);
@@ -164,7 +165,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
     setNotice('');
 
     try {
-      const response = await runWithLoading(() => createJobRole({ roleName: newRoleName }), 'Please wait...');
+      const response = await runWithLoading(() => createJobRole({ roleName: newRoleName }), 'Saving changes...');
       const savedRole = response.data;
       await loadRoles();
       setForm((current) => ({
@@ -187,7 +188,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
       return;
     }
 
-    await runWithLoading(() => deleteJob(id), 'Please wait...');
+    await runWithLoading(() => deleteJob(id), 'Saving changes...');
     setNotice('Job deleted successfully.');
     await loadJobs();
     await onJobsChanged?.();
@@ -410,7 +411,7 @@ export default function JobManagementPanel({ onJobsChanged, profilesRoute }) {
               </button>
               <button className="dashboard-action-btn primary dashboard-action-btn-lg" disabled={saving} type="submit">
                 <Plus size={18} />
-                <span>{saving ? 'Please wait...' : editingId ? 'Update Job' : 'Create Job'}</span>
+                <span>{saving ? 'Saving changes...' : editingId ? 'Update Job' : 'Create Job'}</span>
               </button>
             </div>
           </div>

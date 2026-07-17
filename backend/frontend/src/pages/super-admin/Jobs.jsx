@@ -117,7 +117,7 @@ export default function SuperAdminJobs() {
               {loading ? (
                 <tr>
                   <td className="text-center text-muted py-5" colSpan="7">
-                    Please wait...
+                    Loading jobs...
                   </td>
                 </tr>
               ) : null}

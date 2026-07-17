@@ -8,6 +8,7 @@ const candidateRoutes = require('./routes/candidate.routes');
 const helpRoutes = require('./routes/help.routes');
 const jobRoutes = require('./routes/job.routes');
 const jobRoleRoutes = require('./routes/jobRole.routes');
+const mjOrbitRoutes = require('./routes/mjorbit.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const publicRoutes = require('./routes/public.routes');
 const searchRoutes = require('./routes/search.routes');
@@ -35,6 +36,7 @@ app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api', jobRoutes);
+app.use('/api', mjOrbitRoutes);
 app.use('/api/candidates', candidateRoutes);
 
 module.exports = app;

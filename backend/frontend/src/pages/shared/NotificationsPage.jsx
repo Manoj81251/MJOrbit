@@ -304,7 +304,7 @@ export default function NotificationsPage() {
             </div>
 
             <button className="dashboard-action-btn primary mt-3" disabled={sending} type="submit">
-              <span>{sending ? 'Please wait...' : 'Send Notification'}</span>
+              <span>{sending ? 'Saving changes...' : 'Send Notification'}</span>
             </button>
           </form>
         </div>

@@ -34,7 +34,7 @@ async function loginAs(request, phone, password) {
   return payload.token;
 }
 
-test.describe('ProfileTrackHub API smoke', () => {
+test.describe('MJOrbit API smoke', () => {
   test('backend health endpoint responds', async ({ request }) => {
     const apiBaseUrl = getApiBaseUrl();
 

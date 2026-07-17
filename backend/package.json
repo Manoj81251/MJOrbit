@@ -1,5 +1,5 @@
 {
-  "name": "profiletrackhub-backend",
+  "name": "mjorbit-backend",
   "version": "1.0.0",
   "description": "Resume tracking system",
 "main": "SRC/server.js",
